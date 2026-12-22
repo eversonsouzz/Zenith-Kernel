@@ -49,6 +49,18 @@ module_param_cb(binder_procs_known, &binder_procs_known_ops, NULL, 0444);
  * 2) Java layer uses 2 bytes char. And only the first byte has the data. (p+=2)
  * 3) Parcel::writeInterfaceToken() in frameworks/native/libs/binder/Parcel.cpp
  */
+static long zenith_copy_from_user_nofault(void *dst, const void __user *src, size_t size)
+{
+	long ret;
+
+	if (!access_ok(src, size))
+		return -EFAULT;
+	pagefault_disable();
+	ret = __copy_from_user_inatomic(dst, src, size);
+	pagefault_enable();
+	return ret ? -EFAULT : 0;
+}
+
 static void freecess_async_binder_report(struct binder_proc *target_proc,
 					 struct binder_transaction_data *tr)
 {
@@ -68,7 +80,7 @@ static void freecess_async_binder_report(struct binder_proc *target_proc,
 
 	n = min_t(binder_size_t, tr->data_size, INTERFACETOKEN_BUFF_SIZE - 2);
 	/* preemption is off in a vendor hook: no page fault. The sender has just written these bytes. */
-	if (copy_from_user_nofault(buf_user, (const void __user *)(uintptr_t)tr->data.ptr.buffer, n) == 0) {
+	if (zenith_copy_from_user_nofault(buf_user, (const void __user *)(uintptr_t)tr->data.ptr.buffer, n) == 0) {
 		for (j = skip_bytes; i < INTERFACETOKEN_BUFF_SIZE - 1 && j < n && buf_user[j] != '\0'; j += 2)
 			buf[i++] = buf_user[j];
 	}

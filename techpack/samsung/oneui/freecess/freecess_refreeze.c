@@ -37,14 +37,6 @@ MODULE_PARM_DESC(refreeze, "after system resume freeze again the cgroup v1 froze
 
 static atomic_long_t refreeze_runs, refreeze_escaped, refreeze_queued, refreeze_last;
 
-static void refreeze_work(struct callback_head *head)
-{
-	kfree(head);
-	if (freezing(current))
-		set_thread_flag(TIF_SIGPENDING);	/* get_signal(): try_to_freeze(), then no signal */
-	module_put(THIS_MODULE);
-}
-
 static long refreeze_walk(bool act)
 {
 	struct task_struct *g, *p;
@@ -52,7 +44,8 @@ static long refreeze_walk(bool act)
 
 	rcu_read_lock();
 	for_each_process_thread(g, p) {
-		struct callback_head *work;
+		struct sighand_struct *sighand;
+		unsigned long flags;
 
 		if (p->flags & (PF_KTHREAD | PF_EXITING))
 			continue;
@@ -61,20 +54,19 @@ static long refreeze_walk(bool act)
 		escaped++;
 		if (!act)
 			continue;
-		work = kmalloc(sizeof(*work), GFP_ATOMIC);
-		if (!work)
+		sighand = rcu_dereference(p->sighand);
+		if (!sighand)
 			continue;
-		if (!try_module_get(THIS_MODULE)) {
-			kfree(work);
-			continue;
+		spin_lock_irqsave(&sighand->siglock, flags);
+		if (p->sighand == sighand && !(p->flags & PF_EXITING)) {
+			set_tsk_thread_flag(p, TIF_SIGPENDING);
+			if (READ_ONCE(p->__state) & TASK_INTERRUPTIBLE)
+				wake_up_process(p);
+			else
+				kick_process(p);
+			queued++;
 		}
-		init_task_work(work, refreeze_work);
-		if (task_work_add(p, work, TWA_SIGNAL)) {
-			kfree(work);
-			module_put(THIS_MODULE);
-			continue;
-		}
-		queued++;
+		spin_unlock_irqrestore(&sighand->siglock, flags);
 	}
 	rcu_read_unlock();
 	atomic_long_inc(&refreeze_runs);

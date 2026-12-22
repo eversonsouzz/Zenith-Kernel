@@ -529,6 +529,14 @@ for kind, fname in EXTRA_STAGES:
 assert "tz_log_dlkm.ko" not in seen
 assert order[-1] == "wlan.ko"
 
+oot_memshare = os.path.join(mods, "oneui", "msm_memshare.ko")
+if "msm_memshare.ko" in srcpath and os.path.isfile(oot_memshare) and os.path.getsize(oot_memshare) > 0:
+    vm = subprocess.run(["modinfo", "-F", "vermagic", oot_memshare], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    if not vm.startswith(krel + " "):
+        sys.exit(f"ERROR: oot msm_memshare.ko vermagic mismatch: got {vm!r}, expected prefix '{krel} '")
+    srcpath["msm_memshare.ko"] = oot_memshare
+    print(f"  using KMI-clean 6.18 msm_memshare.ko ({oot_memshare})")
+
 for m in order:
     shutil.copy2(srcpath[m], os.path.join(lm, m))
 

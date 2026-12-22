@@ -309,9 +309,32 @@ static int process_received_msg(struct sk_buff *skb, struct nlmsghdr *nlh)
 	return 0;
 }
 
+static void zenith_netlink_ack(struct sk_buff *in_skb, struct nlmsghdr *nlh, int err)
+{
+	struct sk_buff *skb;
+	struct nlmsghdr *rep;
+	struct nlmsgerr *errmsg;
+	size_t payload = sizeof(*errmsg);
+
+	if (err)
+		payload += nlmsg_len(nlh);
+	skb = nlmsg_new(payload, GFP_KERNEL);
+	if (!skb)
+		return;
+	rep = nlmsg_put(skb, NETLINK_CB(in_skb).portid, nlh->nlmsg_seq,
+			NLMSG_ERROR, payload, 0);
+	if (!rep) {
+		kfree_skb(skb);
+		return;
+	}
+	errmsg = nlmsg_data(rep);
+	errmsg->error = err;
+	memcpy(&errmsg->msg, nlh, err ? nlh->nlmsg_len : sizeof(*nlh));
+	netlink_unicast(in_skb->sk, skb, NETLINK_CB(in_skb).portid, MSG_DONTWAIT);
+}
+
 static void factory_receive_skb(struct sk_buff *skb)
 {
-	struct netlink_ext_ack extack = {};
 	struct nlmsghdr *nlh;
 	int len;
 	int err;
@@ -322,7 +345,7 @@ static void factory_receive_skb(struct sk_buff *skb)
 		err = process_received_msg(skb, nlh);
 		/* if err or if this message says it wants a response */
 		if (err || (nlh->nlmsg_flags & NLM_F_ACK))
-			netlink_ack(skb, nlh, err, &extack);
+			zenith_netlink_ack(skb, nlh, err);
 		nlh = NLMSG_NEXT(nlh, len);
 	}
 }

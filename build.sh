@@ -549,6 +549,15 @@ step_oneui() {
 	local zr="$OUT/tmp-zram"
 	python3 "$ou/zram/mk-zram-aurora.py" "$TOP/drivers/block/zram" "$zr" "$ou/zram/Kbuild.src"
 	build_ou_dir "$zr" "$OUT/zsmalloc.symvers"
+
+	ensure_soc_staging
+	local ms="$OUT/tmp-memshare"
+	python3 "$ou/memshare/mk-memshare-zenith.py" "$SOC_SRC/drivers/soc/qcom/memshare" "$ms" "$ou/memshare/Kbuild.src"
+	"${MMAKE[@]}" M="$ms" KBUILD_EXTRA_SYMBOLS="$SOC_SYM" \
+		SOCINCLUDE="-I$SOC_STG/arch/arm64/include -I$SOC_STG/include -I$SOC_STG/include/uapi -I$SOC_STG/include/linux" \
+		modules
+	strip_ko "$ms/msm_memshare.ko" "$MODS/oneui/msm_memshare.ko"
+	"$CLANG/llvm-objcopy" --remove-section=.BTF --remove-section=.BTF.base "$MODS/oneui/msm_memshare.ko" 2>/dev/null || true
 	ls -lh "$MODS/oneui"
 }
 

@@ -1,0 +1,4 @@
+# Out-of-tree strict-KMI 6.18 msm_memshare.ko (replaces non-KMI root_device_register/unregister)
+LINUXINCLUDE := $(SOCINCLUDE) $(LINUXINCLUDE)
+ccflags-y += -I$(src) -Wno-error=missing-prototypes -Wno-error=missing-declarations $(call cc-option,-Wno-error=uninitialized-const-pointer)
+obj-m := msm_memshare.o
