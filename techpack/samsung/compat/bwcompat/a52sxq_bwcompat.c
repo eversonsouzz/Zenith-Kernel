@@ -533,7 +533,7 @@ static const char * const wf_names[] = {
 };
 #define WF_N ARRAY_SIZE(wf_names)
 static struct path wf_path[WF_N];
-static struct ctl_table *wf_real[WF_N];
+static const struct ctl_table *wf_real[WF_N];
 static struct ctl_table wf_table[WF_N][1];
 static struct ctl_table_header *wf_hdr[WF_N];
 static unsigned int wf_slot[WF_N];
