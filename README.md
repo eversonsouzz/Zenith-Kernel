@@ -32,7 +32,8 @@ Clean, standalone **Linux 6.18.39 (Google ACK `android17-6.18-2026-12_r4` GKI, K
 | --- | --- | --- | --- | --- |
 | [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Auto Multi-zRAM (`lz4` + `zstd`) | **100% strict `android17-6.18` KMI 6** | **Verified booting & stable** on Galaxy A73 5G |
 | [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official **KernelSU `v3.3.2` LKM** (compiled for `6.18.39` KMI 6) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — One UI + KMI 6 KSU LKM + GPU OC/UV |
-| **`aosp`** *(via `FLAVOR=aosp`)* | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | Supported in `build.sh` / `package-zip.sh` |
+| [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + AOD DT2W fix + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — AOSP / LineageOS |
+| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official **KernelSU `v3.3.2` LKM** (`6.18.39` KMI 6) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — AOSP + KMI 6 KSU LKM + GPU OC/UV |
 
 ## Guides & Documentation
 
@@ -117,7 +118,7 @@ FLAVOR=aosp ./build.sh all
 
 ## CI & Artifacts
 
-Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) or [`oneui-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) (or manual `workflow_dispatch`) runs [`.github/workflows/build.yml`](.github/workflows/build.yml) with per-stage git-tree caching (`gki`, `base`, and 14 module stages) and uploads the flashable TWRP zip (`Zenith-Kernel-v1.0-*.zip`) to **GitHub Actions Artifacts**, **Gofile** (direct link in the job summary), and **GitHub Releases** (when `publish_release` is enabled).
+Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui), [`aosp`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp), [`oneui-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu), or [`aosp-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) (or manual `workflow_dispatch`) runs [`.github/workflows/build.yml`](.github/workflows/build.yml) with per-stage git-tree caching (`gki`, `base`, and 14 module stages) and uploads the flashable TWRP zip (`Zenith-Kernel-v1.0-*.zip`) to **GitHub Actions Artifacts**, **Gofile** (direct link in the job summary), and **GitHub Releases** (when `publish_release` is enabled).
 
 ## Credits
 
