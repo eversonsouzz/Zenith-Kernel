@@ -5,7 +5,7 @@ with modversions (the dist .ko files carry their CRCs; no soc-repo Module.symver
 import os, subprocess, sys
 NM = os.environ.get('LLVM_READELF') or (
     os.path.join(os.environ['CLANG'], 'llvm-readelf') if 'CLANG' in os.environ
-    else os.path.expandvars('$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r536225/bin/llvm-readelf')
+    else os.path.expandvars('$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r596125/bin/llvm-readelf')
 )
 def secs(ko):
     out = subprocess.run([NM, '-SW', ko], capture_output=True, text=True, check=True).stdout
