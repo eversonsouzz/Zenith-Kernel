@@ -26,12 +26,42 @@
 #include <linux/fs_context.h>
 #include <linux/fs_parser.h>
 #include <linux/module.h>
+#include <linux/mount.h>
 #include <linux/mutex.h>
+#include <linux/namei.h>
 #include <linux/nsproxy.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/user_namespace.h>
 #include <net/net_namespace.h>
+
+/*
+ * KMI-safe replacement for get_fs_type() (trimmed from Android 17 / 6.18 abi.stg).
+ * sysfs_fs_type (/sys) is registered first in mnt_init(), at the head of file_systems.
+ */
+static struct file_system_type *zenith_get_fs_type(const char *name)
+{
+	static const char *const anchors[] = { "/sys", "/proc", "/dev", NULL };
+	int i;
+
+	for (i = 0; anchors[i]; i++) {
+		struct path p;
+		struct file_system_type *fs;
+
+		if (kern_path(anchors[i], 0, &p))
+			continue;
+		fs = p.mnt->mnt_sb->s_type;
+		path_put(&p);
+		for (; fs; fs = fs->next) {
+			if (strcmp(fs->name, name) == 0) {
+				if (try_module_get(fs->owner))
+					return fs;
+				return NULL;
+			}
+		}
+	}
+	return NULL;
+}
 
 static int sdfat_parse_param_source(struct fs_context *fc, struct fs_parameter *param)
 {
@@ -187,7 +217,7 @@ static int sdfat_parse_param(struct fs_context *fc, struct fs_parameter *param)
 
 static int sdfat_set(struct fs_context *n, const char *key, const char *val)
 {
-	return vfs_parse_fs_string(n, key, val, val ? strlen(val) : 0);
+	return vfs_parse_fs_string(n, key, val);
 }
 
 static int sdfat_forward(struct fs_context *fc, bool exfat, bool silent)
@@ -203,7 +233,7 @@ static int sdfat_forward(struct fs_context *fc, bool exfat, bool silent)
 	if (!fc->source)
 		return invalf(fc, "sdfat: no source");
 
-	type = get_fs_type(name);
+	type = zenith_get_fs_type(name);
 	if (!type)
 		return -ENODEV;
 	n = sdfat_fs_context_for_mount(type, fc->sb_flags | (silent ? SB_SILENT : 0));
@@ -302,6 +332,7 @@ module_init(sdfat_alias_init);
 module_exit(sdfat_alias_exit);
 
 MODULE_ALIAS_FS("sdfat");
-MODULE_DESCRIPTION("Galaxy A52s: file system type \"sdfat\" forwarded to upstream exfat / vfat");
-MODULE_AUTHOR("a52sxq-mainline");
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+MODULE_DESCRIPTION("Galaxy A73 5G: file system type \"sdfat\" forwarded to upstream exfat / vfat");
+MODULE_AUTHOR("Zenith Kernel");
 MODULE_LICENSE("GPL");

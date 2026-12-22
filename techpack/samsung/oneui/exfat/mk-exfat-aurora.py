@@ -129,6 +129,16 @@ def main():
     super_c = os.path.join(dst_dir, "super.c")
     patch_once(
         super_c,
+        "#include <linux/magic.h>\n",
+        "#include <linux/magic.h>\n#include <linux/namei.h>\n",
+    )
+    patch_once(
+        super_c,
+        "\t__sync_dirty_buffer(sbi->boot_bh, REQ_SYNC | REQ_FUA | REQ_PREFLUSH);\n",
+        "\tsync_dirty_buffer(sbi->boot_bh);\n",
+    )
+    patch_once(
+        super_c,
         "\tcase EXFAT_GOING_DOWN_DEFAULT:\n"
         "\tcase EXFAT_GOING_DOWN_FULLSYNC:\n"
         "\t\tret = bdev_freeze(sb->s_bdev);\n"
@@ -218,6 +228,30 @@ def main():
         '}\n',
         'static struct file_system_type *replaced_exfat_fs;\n'
         '\n'
+        'static struct file_system_type *zenith_get_fs_type(const char *name)\n'
+        '{\n'
+        '\tstatic const char *const anchors[] = { "/sys", "/proc", "/dev", NULL };\n'
+        '\tint i;\n'
+        '\n'
+        '\tfor (i = 0; anchors[i]; i++) {\n'
+        '\t\tstruct path p;\n'
+        '\t\tstruct file_system_type *fs;\n'
+        '\n'
+        '\t\tif (kern_path(anchors[i], 0, &p))\n'
+        '\t\t\tcontinue;\n'
+        '\t\tfs = p.mnt->mnt_sb->s_type;\n'
+        '\t\tpath_put(&p);\n'
+        '\t\tfor (; fs; fs = fs->next) {\n'
+        '\t\t\tif (strcmp(fs->name, name) == 0) {\n'
+        '\t\t\t\tif (try_module_get(fs->owner))\n'
+        '\t\t\t\t\treturn fs;\n'
+        '\t\t\t\treturn NULL;\n'
+        '\t\t\t}\n'
+        '\t\t}\n'
+        '\t}\n'
+        '\treturn NULL;\n'
+        '}\n'
+        '\n'
         'static int __init init_exfat_fs(void)\n'
         '{\n'
         '\tint err;\n'
@@ -235,7 +269,7 @@ def main():
         '\t\tgoto shutdown_cache;\n'
         '\t}\n'
         '\n'
-        '\treplaced_exfat_fs = get_fs_type("exfat");\n'
+        '\treplaced_exfat_fs = zenith_get_fs_type("exfat");\n'
         '\tif (replaced_exfat_fs) {\n'
         '\t\terr = unregister_filesystem(replaced_exfat_fs);\n'
         '\t\tmodule_put(replaced_exfat_fs->owner);\n'
@@ -279,6 +313,159 @@ def main():
     )
     # ACK 6.18 fs/exfat/super.c already carries:
     # MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+
+    with open(os.path.join(dst_dir, "kmi_compat.c"), "w") as kf:
+        kf.write(
+            "// SPDX-License-Identifier: GPL-2.0\n"
+            "#include <linux/blk_types.h>\n"
+            "#include <linux/buffer_head.h>\n"
+            "#include <linux/bvec.h>\n"
+            "#include <linux/fs.h>\n"
+            "#include <linux/highmem.h>\n"
+            "#include <linux/iversion.h>\n"
+            "#include <linux/mm.h>\n"
+            "#include <linux/pagemap.h>\n"
+            "#include <linux/uio.h>\n\n"
+            "void __bforget(struct buffer_head *bh)\n"
+            "{\n"
+            "\tclear_buffer_dirty(bh);\n"
+            "\tif (bh->b_assoc_map) {\n"
+            "\t\tstruct address_space *buffer_mapping = bh->b_folio->mapping;\n\n"
+            "\t\tspin_lock(&buffer_mapping->i_private_lock);\n"
+            "\t\tlist_del_init(&bh->b_assoc_buffers);\n"
+            "\t\tbh->b_assoc_map = NULL;\n"
+            "\t\tspin_unlock(&buffer_mapping->i_private_lock);\n"
+            "\t}\n"
+            "\t__brelse(bh);\n"
+            "}\n\n"
+            "void __breadahead(struct block_device *bdev, sector_t block, unsigned int size)\n"
+            "{\n"
+            "\tstruct buffer_head *bh = bdev_getblk(bdev, block, size, GFP_NOWAIT | __GFP_MOVABLE);\n\n"
+            "\tif (likely(bh)) {\n"
+            "\t\tbh_readahead(bh, REQ_RAHEAD);\n"
+            "\t\tbrelse(bh);\n"
+            "\t}\n"
+            "}\n\n"
+            "void folio_zero_new_buffers(struct folio *folio, size_t from, size_t to)\n"
+            "{\n"
+            "\tsize_t block_start, block_end;\n"
+            "\tstruct buffer_head *head, *bh;\n\n"
+            "\tBUG_ON(!folio_test_locked(folio));\n"
+            "\thead = folio_buffers(folio);\n"
+            "\tif (!head)\n"
+            "\t\treturn;\n\n"
+            "\tbh = head;\n"
+            "\tblock_start = 0;\n"
+            "\tdo {\n"
+            "\t\tblock_end = block_start + bh->b_size;\n"
+            "\t\tif (buffer_new(bh)) {\n"
+            "\t\t\tif (block_end > from && block_start < to) {\n"
+            "\t\t\t\tif (!folio_test_uptodate(folio)) {\n"
+            "\t\t\t\t\tsize_t start = max(from, block_start);\n"
+            "\t\t\t\t\tsize_t xend = min(to, block_end);\n\n"
+            "\t\t\t\t\tfolio_zero_segment(folio, start, xend);\n"
+            "\t\t\t\t\tset_buffer_uptodate(bh);\n"
+            "\t\t\t\t}\n"
+            "\t\t\t\tclear_buffer_new(bh);\n"
+            "\t\t\t\tmark_buffer_dirty(bh);\n"
+            "\t\t\t}\n"
+            "\t\t}\n"
+            "\t\tblock_start = block_end;\n"
+            "\t\tbh = bh->b_this_page;\n"
+            "\t} while (bh != head);\n"
+            "}\n\n"
+            "int inode_needs_sync(struct inode *inode)\n"
+            "{\n"
+            "\tif (IS_SYNC(inode))\n"
+            "\t\treturn 1;\n"
+            "\tif (S_ISDIR(inode->i_mode) && IS_DIRSYNC(inode))\n"
+            "\t\treturn 1;\n"
+            "\treturn 0;\n"
+            "}\n\n"
+            "bool inode_maybe_inc_iversion(struct inode *inode, bool force)\n"
+            "{\n"
+            "\tu64 cur, new;\n\n"
+            "\tcur = inode_peek_iversion_raw(inode);\n"
+            "\tif (!force && !(cur & I_VERSION_QUERIED)) {\n"
+            "\t\tsmp_mb();\n"
+            "\t\tcur = inode_peek_iversion_raw(inode);\n"
+            "\t}\n"
+            "\tdo {\n"
+            "\t\tif (!force && !(cur & I_VERSION_QUERIED))\n"
+            "\t\t\treturn false;\n"
+            "\t\tnew = (cur & ~I_VERSION_QUERIED) + I_VERSION_INCREMENT;\n"
+            "\t} while (!atomic64_try_cmpxchg(&inode->i_version, &cur, new));\n"
+            "\treturn true;\n"
+            "}\n\n"
+            "struct timespec64 simple_inode_init_ts(struct inode *inode)\n"
+            "{\n"
+            "\tstruct timespec64 ts = current_time(inode);\n\n"
+            "\tinode_set_atime_to_ts(inode, ts);\n"
+            "\tinode_set_mtime_to_ts(inode, ts);\n"
+            "\tinode_set_ctime_to_ts(inode, ts);\n"
+            "\treturn ts;\n"
+            "}\n\n"
+            "void truncate_inode_pages(struct address_space *mapping, loff_t lstart)\n"
+            "{\n"
+            "\ttruncate_inode_pages_range(mapping, lstart, (loff_t)-1);\n"
+            "}\n\n"
+            "static unsigned long exfat_iov_align_iovec(const struct iov_iter *i)\n"
+            "{\n"
+            "\tconst struct iovec *iov = iter_iov(i);\n"
+            "\tunsigned long res = 0;\n"
+            "\tsize_t size = i->count;\n"
+            "\tsize_t skip = i->iov_offset;\n\n"
+            "\tdo {\n"
+            "\t\tsize_t len = iov->iov_len - skip;\n"
+            "\t\tif (len) {\n"
+            "\t\t\tres |= (unsigned long)iov->iov_base + skip;\n"
+            "\t\t\tif (len > size)\n"
+            "\t\t\t\tlen = size;\n"
+            "\t\t\tres |= len;\n"
+            "\t\t\tsize -= len;\n"
+            "\t\t}\n"
+            "\t\tiov++;\n"
+            "\t\tskip = 0;\n"
+            "\t} while (size);\n"
+            "\treturn res;\n"
+            "}\n\n"
+            "static unsigned long exfat_iov_align_bvec(const struct iov_iter *i)\n"
+            "{\n"
+            "\tconst struct bio_vec *bvec = i->bvec;\n"
+            "\tunsigned int res = 0;\n"
+            "\tsize_t size = i->count;\n"
+            "\tunsigned int skip = i->iov_offset;\n\n"
+            "\tdo {\n"
+            "\t\tsize_t len = bvec->bv_len - skip;\n"
+            "\t\tres |= (unsigned long)bvec->bv_offset + skip;\n"
+            "\t\tif (len > size)\n"
+            "\t\t\tlen = size;\n"
+            "\t\tres |= len;\n"
+            "\t\tbvec++;\n"
+            "\t\tsize -= len;\n"
+            "\t\tskip = 0;\n"
+            "\t} while (size);\n"
+            "\treturn res;\n"
+            "}\n\n"
+            "unsigned long iov_iter_alignment(const struct iov_iter *i)\n"
+            "{\n"
+            "\tif (likely(iter_is_ubuf(i))) {\n"
+            "\t\tsize_t size = i->count;\n"
+            "\t\tif (size)\n"
+            "\t\t\treturn ((unsigned long)i->ubuf + i->iov_offset) | size;\n"
+            "\t\treturn 0;\n"
+            "\t}\n"
+            "\tif (likely(iter_is_iovec(i) || iov_iter_is_kvec(i)))\n"
+            "\t\treturn exfat_iov_align_iovec(i);\n"
+            "\tif (iov_iter_is_bvec(i))\n"
+            "\t\treturn exfat_iov_align_bvec(i);\n"
+            "\tif (iov_iter_is_folioq(i))\n"
+            "\t\treturn i->iov_offset | i->count;\n"
+            "\tif (iov_iter_is_xarray(i))\n"
+            "\t\treturn (i->xarray_start + i->iov_offset) | i->count;\n"
+            "\treturn 0;\n"
+            "}\n"
+        )
 
     print(f"Prepared KMI-safe exfat_aurora sources in {dst_dir}")
 

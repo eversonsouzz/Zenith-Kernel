@@ -269,7 +269,7 @@ def main() -> int:
     if failed:
         return 1
 
-    print("[kmi-modules] PASS: 100% strict Android 16 (6.12) GKI KMI compatible!")
+    print("[kmi-modules] PASS: 100% strict Android 17 (6.18) GKI KMI compatible!")
     return 0
 
 
