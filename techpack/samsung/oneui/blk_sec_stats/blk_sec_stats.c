@@ -111,7 +111,7 @@ static bool group_created;
 
 static struct kernfs_node *kn_parent(struct kernfs_node *kn)
 {
-	return kn->parent;
+	return rcu_dereference_raw(kn->__parent);
 }
 
 /* /sys/class/block/<name> -> struct device of a whole disk, with a reference, or NULL */
