@@ -564,7 +564,7 @@ static ssize_t a52_attr_io(struct kernfs_node *root, const char *path, const cha
  * after boot -> ZERO VFS lookup and ZERO SELinux avc denials on proc_sched!
  */
 static struct path a52_sc_path[ARRAY_SIZE(a52_tunables)];
-static struct ctl_table *a52_sc_entry[ARRAY_SIZE(a52_tunables)];
+static const struct ctl_table *a52_sc_entry[ARRAY_SIZE(a52_tunables)];
 
 static void a52_sysctl_cache_init(void)
 {
@@ -572,7 +572,7 @@ static void a52_sysctl_cache_init(void)
 
 	for (i = 0; i < ARRAY_SIZE(a52_tunables); i++) {
 		struct inode *ino;
-		struct ctl_table *entry;
+		const struct ctl_table *entry;
 
 		if (strncmp(a52_tunables[i].path, "/proc/sys/", 10))
 			continue;
@@ -606,7 +606,7 @@ static void a52_sysctl_cache_exit(void)
 	}
 }
 
-static struct ctl_table *a52_sysctl_find_cached(const char *path)
+static const struct ctl_table *a52_sysctl_find_cached(const char *path)
 {
 	unsigned int i;
 
@@ -619,7 +619,7 @@ static struct ctl_table *a52_sysctl_find_cached(const char *path)
 /* direct /proc/sys read/write via pre-cached ctl_table->proc_handler (no kern_path, no VFS, no SELinux) */
 static ssize_t a52_sysctl_read(const char *path, char *out, size_t outlen)
 {
-	struct ctl_table *entry;
+	const struct ctl_table *entry;
 	char *buf;
 	size_t len;
 	loff_t pos = 0;
@@ -648,7 +648,7 @@ static ssize_t a52_sysctl_read(const char *path, char *out, size_t outlen)
 
 static int a52_sysctl_write(const char *path, const char *val)
 {
-	struct ctl_table *entry;
+	const struct ctl_table *entry;
 	char *buf;
 	size_t len;
 	loff_t pos = 0;
