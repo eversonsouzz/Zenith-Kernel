@@ -77,7 +77,13 @@ ensure_soc_staging() {
 	rsync -a --prune-empty-dirs --include='/drivers/' --include='/drivers/**/' --include='/net/' \
 		--include='/net/**/' --include='*.c' --include='*.h' --exclude='*' "$TOP/" "$SOC_STG/"
 	sed -n 's/^ *"\(\(lib\|sound\)\/[^"]*\)",$/\1/p' "$SOC_SRC/common_sources.bzl" | while read -r f; do
-		[ -f "$TOP/$f" ] && install -D -p -m644 "$TOP/$f" "$SOC_STG/$f"
+		if [ -f "$TOP/$f" ]; then
+			install -D -p -m644 "$TOP/$f" "$SOC_STG/$f"
+		elif [ -f "$TOP/lib/crc/${f#lib/}" ]; then
+			install -D -p -m644 "$TOP/lib/crc/${f#lib/}" "$SOC_STG/$f"
+		else
+			echo "WARN: staging missing $f"
+		fi
 	done
 	rsync -a "$SOC_SRC/" "$SOC_STG/"
 	for rec in \
@@ -87,7 +93,7 @@ ensure_soc_staging() {
 		local dst=${rec%%|*} tmp=${rec#*|}
 		local src=${tmp%%|*} diff=${tmp#*|}
 		mkdir -p "$SOC_STG/$(dirname "$dst")"
-		patch --follow-symlinks -p0 --batch -s -o "$SOC_STG/$dst.new" -i "$SOC_SRC/$diff" "$TOP/$src"
+		patch --follow-symlinks -p0 --batch -o "$SOC_STG/$dst.new" -i "$SOC_SRC/$diff" "$TOP/$src"
 		cmp -s "$SOC_STG/$dst.new" "$SOC_STG/$dst" 2>/dev/null && rm "$SOC_STG/$dst.new" || mv "$SOC_STG/$dst.new" "$SOC_STG/$dst"
 	done
 }
