@@ -1,0 +1,7 @@
+ccflags-y += -DCONFIG_PDIC_NOTIFIER_MODULE=1 -DCONFIG_USB_TYPEC_MANAGER_NOTIFIER_MODULE=1 \
+ -DCONFIG_PDIC_SM5714_MODULE=1 -DCONFIG_IF_CB_MANAGER_MODULE=1 -DCONFIG_USB_NOTIFY_LAYER_MODULE=1 \
+ -I$(A52_POWER)/include
+obj-m := fakepdic.o
+
+# aurora-618: keep missing-prototypes/declarations and clang-22 uninitialized-const-pointer non-fatal
+ccflags-y += -Wno-error=missing-prototypes -Wno-error=missing-declarations $(call cc-option,-Wno-error=uninitialized-const-pointer)

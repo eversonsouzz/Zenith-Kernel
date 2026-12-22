@@ -1,0 +1,585 @@
+name: Zenith Kernel (Linux 6.18) — Galaxy A73 5G (a73xq)
+
+on:
+  push:
+    branches:
+      - oneui
+      - aosp
+      - oneui-ksu
+      - aosp-ksu
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: "Release tag suffix (e.g. zenith-v1.0)"
+        required: false
+        default: "zenith-v1.0"
+        type: string
+      force_rebuild:
+        description: "Ignore cached GKI/SDK and module caches and rebuild from scratch"
+        required: false
+        default: false
+        type: boolean
+      publish_release:
+        description: "Publish TWRP ZIP to GitHub Releases"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ANDROID_TREE: /tmp/android-tools
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+    steps:
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Checkout Zenith Kernel
+        uses: actions/checkout@v4
+
+      - name: Determine flavor, build name, and per-stage cache keys
+        id: keys
+        run: |
+          set -euo pipefail
+          case "${GITHUB_REF_NAME}" in
+            aosp*) echo "FLAVOR=aosp" >> "$GITHUB_ENV" ;;
+            *)     echo "FLAVOR=oneui" >> "$GITHUB_ENV" ;;
+          esac
+          BNAME="${{ inputs.build_name }}"
+          echo "BUILD_NAME=${BNAME:-zenith-v1.0}" >> "$GITHUB_ENV"
+
+          hash_trees() {
+            git rev-parse "$@" | sha256sum | cut -c1-16
+          }
+
+          BASE=$(hash_trees \
+            HEAD:Makefile \
+            HEAD:bazel/constants.scl \
+            HEAD:gki/aarch64/abi.stg \
+            HEAD:rust/Makefile \
+            HEAD:arch/arm64/configs \
+            HEAD:arch/arm64/include/uapi/asm/setup.h \
+            HEAD:fs/exfat/dir.c \
+            HEAD:drivers/iommu/of_iommu.c \
+            HEAD:security/selinux/hooks.c \
+            HEAD:techpack/qcom-soc \
+            HEAD:arch/arm64/boot/dts/vendor)
+
+          emit() {
+            local name=$1; shift
+            local h
+            h=$(printf '%s\n' "$BASE" "$(git rev-parse "$@")" | sha256sum | cut -c1-16)
+            echo "${name}=zenith618-${name}-v1-${h}" >> "$GITHUB_OUTPUT"
+          }
+
+          echo "base=zenith618-base-v1-${BASE}" >> "$GITHUB_OUTPUT"
+          emit secure      HEAD:techpack/secure/ioncompat HEAD:techpack/secure/securemsm
+          emit display     HEAD:techpack/mm-drivers HEAD:techpack/display HEAD:techpack/graphics HEAD:techpack/samsung/qfprom-sys
+          emit touch       HEAD:techpack/samsung/sec_core HEAD:techpack/samsung/touch HEAD:techpack/samsung/vibrator
+          emit wifibt      HEAD:techpack/wlan
+          emit compat      HEAD:techpack/secure/adsprpc HEAD:techpack/samsung/compat
+          emit power       HEAD:techpack/samsung/sec_core HEAD:techpack/samsung/touch HEAD:techpack/samsung/power HEAD:techpack/samsung/oneui/a52sxq_core
+          emit audio       HEAD:techpack/mm-drivers HEAD:techpack/audio
+          emit video       HEAD:techpack/video
+          emit fingerprint HEAD:techpack/samsung/fingerprint
+          emit modem       HEAD:techpack/data HEAD:techpack/display
+          emit nfc         HEAD:techpack/samsung/nfc
+          emit sensors     HEAD:techpack/samsung/sensors HEAD:techpack/samsung/power HEAD:techpack/samsung/vibrator
+          emit oneui       HEAD:techpack/samsung/sec_core HEAD:techpack/samsung/oneui HEAD:techpack/display/lcd_class
+          emit camera      HEAD:techpack/camera HEAD:techpack/secure/ioncompat HEAD:techpack/samsung/power/src-a73/leds
+
+      - name: Cache host .deb packages
+        uses: actions/cache@v4
+        with:
+          path: /tmp/host-debs
+          key: aurora-host-debs-v1-${{ runner.os }}
+
+      - name: Install host build dependencies
+        run: |
+          set -euo pipefail
+          PKGS=(bc bison cpio curl device-tree-compiler flex git kmod libdw-dev libelf-dev libfdt-dev libssl-dev lz4 pkg-config python3 rsync unzip zip zlib1g-dev zstd)
+          if ls /tmp/host-debs/*.deb >/dev/null 2>&1; then
+            sudo dpkg -i /tmp/host-debs/*.deb || true
+          fi
+          MISSING=()
+          for p in "${PKGS[@]}"; do
+            dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
+          done
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            mkdir -p /tmp/host-debs/partial
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get \
+              -o Dir::Cache::Archives=/tmp/host-debs -o APT::Keep-Downloaded-Packages=true \
+              install -y -qq --no-install-recommends "${MISSING[@]}"
+            sudo rm -rf /tmp/host-debs/partial /tmp/host-debs/lock
+            sudo chown -R "$(id -u):$(id -g)" /tmp/host-debs
+          fi
+
+      - name: Cache Rust musl target (for static a52boot)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.rustup
+            ~/.cargo/bin
+          key: aurora618-rustup-musl-v1
+
+      - name: Ensure aarch64-unknown-linux-musl target for a52boot
+        run: |
+          set -euo pipefail
+          rustup target list --installed | grep -qx aarch64-unknown-linux-musl || \
+            rustup target add aarch64-unknown-linux-musl
+
+      - name: Cache AOSP Clang r596125, Rust 1.91.1.p4, bindgen, and pahole v1.29
+        uses: actions/cache@v4
+        with:
+          path: /tmp/android-tools
+          key: aurora618-tools-v1-r596125-r584948c-rust1911p4-pahole129
+
+      - name: Fetch AOSP Clang r596125, Rust 1.91.1.p4, bindgen (main-kernel-2026), and build pahole v1.29
+        run: |
+          set -euo pipefail
+          CLANG_DIR="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r596125"
+          LIBCLANG_DIR="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r584948c/lib"
+          RUST_DIR="$ANDROID_TREE/prebuilts/rust-toolchain/linux-x86/1.91.1.p4"
+          CTOOLS_DIR="$ANDROID_TREE/prebuilts/clang-tools/linux-x86"
+          HOST_PREFIX="$ANDROID_TREE/host"
+          mkdir -p "$CLANG_DIR" "$LIBCLANG_DIR" "$RUST_DIR" "$CTOOLS_DIR/bin" "$HOST_PREFIX"
+
+          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
+            curl -fL --retry 3 --retry-delay 5 \
+              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main-kernel-2026/clang-r596125.tar.gz" \
+              -o /tmp/clang-r596125.tar.gz
+            tar -xzf /tmp/clang-r596125.tar.gz -C "$CLANG_DIR"
+            rm -f /tmp/clang-r596125.tar.gz
+          fi
+          "$CLANG_DIR/bin/clang" --version
+
+          if [ ! -f "$LIBCLANG_DIR/libclang.so" ]; then
+            curl -fL --retry 3 --retry-delay 5 \
+              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main-kernel-2026/clang-r584948c/lib.tar.gz" \
+              -o /tmp/libclang-r584948c.tar.gz
+            tar -xzf /tmp/libclang-r584948c.tar.gz -C "$LIBCLANG_DIR"
+            rm -f /tmp/libclang-r584948c.tar.gz
+          fi
+
+          if [ ! -x "$RUST_DIR/bin/rustc" ]; then
+            curl -fL --retry 3 --retry-delay 5 \
+              "https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86/+archive/refs/heads/main-kernel-2026/1.91.1.p4.tar.gz" \
+              -o /tmp/rust-1.91.1.p4.tar.gz
+            tar -xzf /tmp/rust-1.91.1.p4.tar.gz -C "$RUST_DIR"
+            rm -f /tmp/rust-1.91.1.p4.tar.gz
+          fi
+          "$RUST_DIR/bin/rustc" --version
+
+          if ! LIBCLANG_PATH="$LIBCLANG_DIR" "$CTOOLS_DIR/bin/bindgen" --version >/dev/null 2>&1; then
+            if curl -fL --retry 3 --retry-delay 5 \
+              "https://android.googlesource.com/platform/prebuilts/clang-tools/+archive/refs/heads/main-kernel-2026/linux-x86.tar.gz" \
+              -o /tmp/clang-tools.tar.gz; then
+              tar -xzf /tmp/clang-tools.tar.gz -C "$CTOOLS_DIR" || true
+              rm -f /tmp/clang-tools.tar.gz
+            fi
+          fi
+          if ! LIBCLANG_PATH="$LIBCLANG_DIR" "$CTOOLS_DIR/bin/bindgen" --version >/dev/null 2>&1; then
+            cargo install --locked bindgen-cli --version 0.72.0
+            cp -f "$(command -v bindgen)" "$CTOOLS_DIR/bin/bindgen"
+          fi
+          LIBCLANG_PATH="$LIBCLANG_DIR" "$CTOOLS_DIR/bin/bindgen" --version
+
+          if [ ! -x "$HOST_PREFIX/bin/pahole" ]; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake ninja-build
+            rm -rf /tmp/dwarves-src /tmp/dwarves-build
+            git clone --depth 1 --branch v1.29 --recurse-submodules --shallow-submodules \
+              https://github.com/acmel/dwarves.git /tmp/dwarves-src
+            cmake -S /tmp/dwarves-src -B /tmp/dwarves-build -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -D__LIB=lib \
+              -DCMAKE_INSTALL_PREFIX="$HOST_PREFIX" -DCMAKE_INSTALL_RPATH="$HOST_PREFIX/lib"
+            cmake --build /tmp/dwarves-build -j"$(nproc)"
+            cmake --install /tmp/dwarves-build
+            rm -rf /tmp/dwarves-src /tmp/dwarves-build
+          fi
+
+          echo "$HOST_PREFIX/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$HOST_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+      # ---------------- Restore all caches ----------------
+      - name: Restore GKI + SDK cache
+        id: c_base
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            out/dist
+            out/sdk
+          key: ${{ steps.keys.outputs.base }}
+
+      - name: Restore secure cache
+        id: c_secure
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/secure
+          key: ${{ steps.keys.outputs.secure }}
+
+      - name: Restore display + GPU cache
+        id: c_display
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/display
+          key: ${{ steps.keys.outputs.display }}
+
+      - name: Restore touch + vibrator cache
+        id: c_touch
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/touch
+          key: ${{ steps.keys.outputs.touch }}
+
+      - name: Restore Wi-Fi + BT cache
+        id: c_wifibt
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/wifibt
+          key: ${{ steps.keys.outputs.wifibt }}
+
+      - name: Restore compat (adsprpc/bwcompat/dspboot) cache
+        id: c_compat
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/compat
+          key: ${{ steps.keys.outputs.compat }}
+
+      - name: Restore power (S2MU106/SM5451) cache
+        id: c_power
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/power
+          key: ${{ steps.keys.outputs.power }}
+
+      - name: Restore audio (Bolero/CS35L41) cache
+        id: c_audio
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/audio
+          key: ${{ steps.keys.outputs.audio }}
+
+      - name: Restore video (msm-vidc) cache
+        id: c_video
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/video
+          key: ${{ steps.keys.outputs.video }}
+
+      - name: Restore fingerprint cache
+        id: c_fp
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/fingerprint
+          key: ${{ steps.keys.outputs.fingerprint }}
+
+      - name: Restore modem + IPA cache
+        id: c_modem
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/modem
+          key: ${{ steps.keys.outputs.modem }}
+
+      - name: Restore NFC cache
+        id: c_nfc
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/nfc
+          key: ${{ steps.keys.outputs.nfc }}
+
+      - name: Restore sensors cache
+        id: c_sensors
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/sensors
+          key: ${{ steps.keys.outputs.sensors }}
+
+      - name: Restore One UI + ntfs3 cache
+        id: c_oneui
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/oneui
+          key: ${{ steps.keys.outputs.oneui }}
+
+      - name: Restore camera + i2c-gpio cache
+        id: c_camera
+        if: ${{ !inputs.force_rebuild }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/modules/camera
+          key: ${{ steps.keys.outputs.camera }}
+
+      # ---------------- Build + immediately save each stage ----------------
+      - name: Build Linux 6.18 GKI + SM7325 qcom-soc + base DTB
+        if: ${{ steps.c_base.outputs.cache-hit != 'true' }}
+        run: ./build.sh gki config soc dtbs collect
+
+      - name: Save GKI + SDK cache
+        if: ${{ !inputs.force_rebuild && steps.c_base.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            out/dist
+            out/sdk
+          key: ${{ steps.keys.outputs.base }}
+
+      - name: Hydrate SDK from cache (when any module needs building)
+        if: ${{ steps.c_base.outputs.cache-hit == 'true' && (steps.c_secure.outputs.cache-hit != 'true' || steps.c_display.outputs.cache-hit != 'true' || steps.c_touch.outputs.cache-hit != 'true' || steps.c_wifibt.outputs.cache-hit != 'true' || steps.c_compat.outputs.cache-hit != 'true' || steps.c_power.outputs.cache-hit != 'true' || steps.c_audio.outputs.cache-hit != 'true' || steps.c_video.outputs.cache-hit != 'true' || steps.c_fp.outputs.cache-hit != 'true' || steps.c_modem.outputs.cache-hit != 'true' || steps.c_nfc.outputs.cache-hit != 'true' || steps.c_sensors.outputs.cache-hit != 'true' || steps.c_oneui.outputs.cache-hit != 'true' || steps.c_camera.outputs.cache-hit != 'true') }}
+        run: ./build.sh hydrate
+
+      - name: Build secure modules
+        if: ${{ steps.c_secure.outputs.cache-hit != 'true' }}
+        run: ./build.sh secure
+      - name: Save secure cache
+        if: ${{ !inputs.force_rebuild && steps.c_secure.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/secure, key: "${{ steps.keys.outputs.secure }}" }
+
+      - name: Build display + GPU modules
+        if: ${{ steps.c_display.outputs.cache-hit != 'true' }}
+        run: ./build.sh display
+      - name: Save display + GPU cache
+        if: ${{ !inputs.force_rebuild && steps.c_display.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/display, key: "${{ steps.keys.outputs.display }}" }
+
+      - name: Build touch + vibrator modules
+        if: ${{ steps.c_touch.outputs.cache-hit != 'true' }}
+        run: ./build.sh touch
+      - name: Save touch + vibrator cache
+        if: ${{ !inputs.force_rebuild && steps.c_touch.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/touch, key: "${{ steps.keys.outputs.touch }}" }
+
+      - name: Build Wi-Fi + BT modules
+        if: ${{ steps.c_wifibt.outputs.cache-hit != 'true' }}
+        run: ./build.sh wifibt
+      - name: Save Wi-Fi + BT cache
+        if: ${{ !inputs.force_rebuild && steps.c_wifibt.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/wifibt, key: "${{ steps.keys.outputs.wifibt }}" }
+
+      - name: Build compat modules
+        if: ${{ steps.c_compat.outputs.cache-hit != 'true' }}
+        run: ./build.sh compat
+      - name: Save compat cache
+        if: ${{ !inputs.force_rebuild && steps.c_compat.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/compat, key: "${{ steps.keys.outputs.compat }}" }
+
+      - name: Build power modules
+        if: ${{ steps.c_power.outputs.cache-hit != 'true' }}
+        run: ./build.sh power
+      - name: Save power cache
+        if: ${{ !inputs.force_rebuild && steps.c_power.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/power, key: "${{ steps.keys.outputs.power }}" }
+
+      - name: Build audio modules
+        if: ${{ steps.c_audio.outputs.cache-hit != 'true' }}
+        run: ./build.sh audio
+      - name: Save audio cache
+        if: ${{ !inputs.force_rebuild && steps.c_audio.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/audio, key: "${{ steps.keys.outputs.audio }}" }
+
+      - name: Build video module
+        if: ${{ steps.c_video.outputs.cache-hit != 'true' }}
+        run: ./build.sh video
+      - name: Save video cache
+        if: ${{ !inputs.force_rebuild && steps.c_video.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/video, key: "${{ steps.keys.outputs.video }}" }
+
+      - name: Build fingerprint modules
+        if: ${{ steps.c_fp.outputs.cache-hit != 'true' }}
+        run: ./build.sh fingerprint
+      - name: Save fingerprint cache
+        if: ${{ !inputs.force_rebuild && steps.c_fp.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/fingerprint, key: "${{ steps.keys.outputs.fingerprint }}" }
+
+      - name: Build modem + IPA modules
+        if: ${{ steps.c_modem.outputs.cache-hit != 'true' }}
+        run: ./build.sh modem
+      - name: Save modem + IPA cache
+        if: ${{ !inputs.force_rebuild && steps.c_modem.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/modem, key: "${{ steps.keys.outputs.modem }}" }
+
+      - name: Build NFC module
+        if: ${{ steps.c_nfc.outputs.cache-hit != 'true' }}
+        run: ./build.sh nfc
+      - name: Save NFC cache
+        if: ${{ !inputs.force_rebuild && steps.c_nfc.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/nfc, key: "${{ steps.keys.outputs.nfc }}" }
+
+      - name: Build sensors module
+        if: ${{ steps.c_sensors.outputs.cache-hit != 'true' }}
+        run: ./build.sh sensors
+      - name: Save sensors cache
+        if: ${{ !inputs.force_rebuild && steps.c_sensors.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/sensors, key: "${{ steps.keys.outputs.sensors }}" }
+
+      - name: Build One UI + ntfs3 modules
+        if: ${{ steps.c_oneui.outputs.cache-hit != 'true' }}
+        run: ./build.sh oneui
+      - name: Save One UI + ntfs3 cache
+        if: ${{ !inputs.force_rebuild && steps.c_oneui.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/oneui, key: "${{ steps.keys.outputs.oneui }}" }
+
+      - name: Build camera + i2c-gpio modules
+        if: ${{ steps.c_camera.outputs.cache-hit != 'true' }}
+        run: ./build.sh camera
+      - name: Save camera + i2c-gpio cache
+        if: ${{ !inputs.force_rebuild && steps.c_camera.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with: { path: out/modules/camera, key: "${{ steps.keys.outputs.camera }}" }
+
+      - name: Package Zenith Kernel TWRP ZIP
+        run: ./build.sh zip
+
+      - name: Upload pure TWRP ZIP to Gofile
+        id: gofile
+        run: |
+          set -euo pipefail
+          ZIP=$(ls -1 out-zenith/Zenith-Kernel-*.zip | head -n 1)
+          ZIP_NAME=$(basename "$ZIP")
+          ZIP_SIZE=$(du -h "$ZIP" | cut -f1)
+          SHA=$(awk '{print $1}' out-zenith/SHA256SUMS)
+
+          RESP=$(curl -sS --retry 3 --retry-delay 3 -F "file=@${ZIP}" https://upload.gofile.io/uploadfile || true)
+          LINK=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("data",{}).get("downloadPage",""))' "$RESP" 2>/dev/null || true)
+
+          if [ -z "$LINK" ]; then
+            SRV=$(curl -sS https://api.gofile.io/servers | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["data"]["servers"][0]["name"])' 2>/dev/null || true)
+            if [ -n "$SRV" ]; then
+              RESP=$(curl -sS --retry 3 --retry-delay 3 -F "file=@${ZIP}" "https://${SRV}.gofile.io/contents/uploadfile" || true)
+              LINK=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("data",{}).get("downloadPage",""))' "$RESP" 2>/dev/null || true)
+            fi
+          fi
+
+          echo "========================================================"
+          echo "  FILE:   $ZIP_NAME ($ZIP_SIZE)"
+          echo "  SHA256: $SHA"
+          echo "  GOFILE: ${LINK:-upload failed}"
+          echo "========================================================"
+
+          {
+            echo "## Zenith Kernel 6.18 — \`${FLAVOR}\` (\`${BUILD_NAME}\`)"
+            echo ""
+            echo "> Unified **100% strict \`android17-6.18\` GKI KMI 6** build (Linux 6.18.39 — audited against \`gki/aarch64/abi.stg\`)."
+            echo ""
+            if [ -n "$LINK" ]; then
+              echo "### [Direct download on Gofile (ready-to-flash TWRP ZIP)](${LINK})"
+            else
+              echo "⚠️ Gofile upload failed in this run — use the GitHub artifact or release below."
+            fi
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| File | \`${ZIP_NAME}\` |"
+            echo "| Size | \`${ZIP_SIZE}\` |"
+            echo "| Branch / Flavor | \`${GITHUB_REF_NAME}\` (\`${FLAVOR}\`) |"
+            echo "| SHA256 | \`${SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish TWRP ZIP to GitHub Release
+        if: ${{ inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ZIP=$(ls -1 out-zenith/Zenith-Kernel-*.zip | head -n 1)
+          ZIP_NAME=$(basename "$ZIP")
+
+          TAG="${BUILD_NAME#zenith-}"
+          TAG="${TAG#aurora-}"
+          TAG="${TAG%-ksu}"
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v${TAG}" ;;
+          esac
+
+          NOTES=$(printf '%s\n' \
+            "## Zenith Kernel ${TAG} — Linux 6.18.39 for Samsung Galaxy A73 5G (\`a73xq\` / SM-A736B)" \
+            "" \
+            "The **Linux 6.18 (\`android17-6.18\`)** evolution of Aurora Kernel. Flash directly in **TWRP** (\`boot.img\`, \`vendor_boot.img\`, \`dtbo.img\`)." \
+            "" \
+            "### Available Builds" \
+            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 6, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 6, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **KernelSU LKM** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **KernelSU LKM** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM")
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target oneui \
+              --title "Zenith Kernel ${TAG} (Linux 6.18.39 — Galaxy A73 5G)" \
+              --notes "$NOTES" \
+              --latest || true
+          fi
+
+          UPLOADED=0
+          for attempt in 1 2 3; do
+            if gh release upload "$TAG" "$ZIP" --clobber; then
+              UPLOADED=1
+              break
+            fi
+            sleep 5
+          done
+          [ "$UPLOADED" -eq 1 ] || exit 1
+
+          BPF_FIX="scripts/aurora/Remove-BPF-Kver-Override-TWRP.zip"
+          if [ -f "$BPF_FIX" ]; then
+            gh release upload "$TAG" "$BPF_FIX" --clobber || true
+          fi
+
+          REL_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### [Download on GitHub Releases (${TAG})](${REL_URL})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Zenith Kernel artifacts (GitHub)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zenith-Kernel-${{ env.BUILD_NAME }}-${{ env.FLAVOR }}-a73xq
+          path: |
+            out-zenith/Zenith-Kernel-*.zip
+            out-zenith/SHA256SUMS
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenith-build-logs-${{ env.FLAVOR }}
+          path: |
+            out/*.log
+            out/*.build.log
+          retention-days: 7

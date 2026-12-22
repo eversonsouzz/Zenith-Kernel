@@ -1,0 +1,8 @@
+# Samsung dev RIL bridge (/dev/drb), from the A52s 5.4 kernel drivers/misc/drb
+# Consumers include <linux/dev_ril_bridge.h> from ./include and must be built
+# with -DCONFIG_DEV_RIL_BRIDGE_MODULE=1 (or they get the empty inline stubs).
+ccflags-y += -I$(src)/include -DCONFIG_DEV_RIL_BRIDGE_MODULE=1
+obj-m += dev_ril_bridge.o
+
+# aurora-618: keep missing-prototypes/declarations and clang-22 uninitialized-const-pointer non-fatal
+ccflags-y += -Wno-error=missing-prototypes -Wno-error=missing-declarations $(call cc-option,-Wno-error=uninitialized-const-pointer)

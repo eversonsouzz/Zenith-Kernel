@@ -188,9 +188,10 @@ sphinx_*/
 # bc language scripts (not LLVM bitcode)
 !kernel/time/timeconst.bc
 
-# Aurora Kernel build outputs
+# Zenith Kernel build outputs
 /out/
 /out-aurora/
+/out-zenith/
 *.build.log
 /scripts/aurora/a52boot/target/
 /scripts/aurora/a52boot/out/

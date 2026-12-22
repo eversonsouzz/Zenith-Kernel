@@ -1,0 +1,5 @@
+# a52_modem_guard: test-only modem SSR safety net (see the header of the .c file)
+obj-m += a52_modem_guard.o
+
+# aurora-618: keep missing-prototypes/declarations and clang-22 uninitialized-const-pointer non-fatal
+ccflags-y += -Wno-error=missing-prototypes -Wno-error=missing-declarations $(call cc-option,-Wno-error=uninitialized-const-pointer)

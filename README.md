@@ -1,183 +1,134 @@
-# How do I submit patches to Android Common Kernels
+# Zenith Kernel — Linux 6.18 for Samsung Galaxy A73 5G (`a73xq` / SM-A736B)
 
-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
-the new driver or changes to an existing driver in the same patchset as the export.
-   - When sending patches upstream, the commit message must contain a clear case for why the patch
-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
-a persuasive case.
+[![Build](https://github.com/eversonsouzz/Zenith-Kernel/actions/workflows/build.yml/badge.svg)](https://github.com/eversonsouzz/Zenith-Kernel/actions/workflows/build.yml)
+[![Linux](https://img.shields.io/badge/Linux-6.18.39%20GKI-informational.svg)](Makefile)
+[![SoC](https://img.shields.io/badge/SoC-SM7325%20%2F%20QCM6490-orange.svg)](arch/arm64/boot/dts/vendor)
+[![Device](https://img.shields.io/badge/Device-Galaxy%20A73%205G%20(a73xq)-blueviolet.svg)](arch/arm64/boot/dts/samsung/a73xq)
+[![License: GPL-2.0-only](https://img.shields.io/badge/License-GPL--2.0--only-blue.svg)](COPYING)
 
-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
-   patch requirements below.
+[Branches](#branches) · [Guides](#guides--documentation) · [Hardware Support](#hardware-support) · [Kernel Configuration](#kernel-configuration) · [Repository Layout](#repository-layout) · [Building](#building) · [CI & Artifacts](#ci--artifacts) · [Credits](#credits)
 
-# Common Kernel patch requirements
+Clean, self-contained **Linux 6.18.39 (ACK `android17-6.18-2026-12_r4` GKI KMI 6 + Qualcomm CLO QCM6490/SM7325 `yupik` ported to 6.18)** kernel source tree for the Samsung Galaxy A73 5G (`SM-A736B` / `a73xq`), organized in the standard Android/Qualcomm `techpack/` layout so ROM and kernel developers can navigate, patch, and build directly with a single script.
 
-- All patches must conform to the Linux kernel coding standards and pass `scripts/checkpatch.pl`
-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
-(see  https://source.android.com/setup/build/building-kernels)
-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
-- If an Android bug has been assigned, there must be a `Bug:` tag.
-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+> [!NOTE]
+> **Unified Strict GKI Compatibility (`android17-6.18` / AnyKernel3 / KernelSU-Next / WildKernels)**
+>
+> Both [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) and [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) keep Zenith Kernel's vendor modules (`vendor_boot.img`) **100% compatible with `android17-6.18` GKI images built with strict KMI enforcement** (`CONFIG_TRIM_UNUSED_KSYMS=y` + `abi_symbollist.raw`), while behaving identically in daily use (including KernelSU LKM `boot.img` patching) when using Aurora's own `boot.img`. You can also flash official or third-party `Image` / `AnyKernel3.zip` builds (Google GKI, WildKernels, KernelSU-Next, SUSFS, etc.) on top of `boot.img` without `Unknown symbol` errors.
+>
+> **3rd-Party AnyKernel3 GKI Status:**
+> - **`aosp` — Stable:** tested and verified working on AOSP / LineageOS (`sm7325`) with third-party `android17-6.18` GKI images (matching `android17-6.18` KMI 7 `2026-12+` AnyKernel3 images).
+> - **`oneui` — One UI 8 & 9:** Aurora's own `oneui` build works on **One UI 8 and One UI 9**, and third-party AnyKernel3 `android17-6.18` GKI images (matching `android17-6.18` KMI 7 `2026-12+` images) are verified working on **One UI 9** (flashing a third-party AnyKernel3 GKI image on One UI 8 gets stuck at the boot animation — on One UI 8, keep Aurora's own `boot.img`).
+>
+> Key strict-KMI highlights built into both branches:
+> - Zero `symbol_get()` / `symbol_put()` / `__symbol_get()` calls across `techpack/` modules — replaced with direct/push hooks and arm64-safe weak pointers (`R_AARCH64_ABS64`) while preserving 100% of functionality (dynamic MIPI via `dev_ril_bridge`, touch charger mode via `vbus_notifier`, vibration masking in the accelerometer via `sec_vibrator`, WALT `sched_set_boost`).
+> - Mirrors `/chosen/bootargs` `androidboot.*` parameters into `/firmware/android` early in `a52sxq_dsp_boot.ko`, recovering properties truncated by third-party GKI images with `COMMAND_LINE_SIZE=2048` (`ro.boot.rp`, `ro.boot.em.model`, `ro.boot.bootloader`, Wi-Fi `wpss.*` firmware selection).
+> - Ships **`exfat_aurora.ko`** (out-of-tree KMI-clean exFAT driver with directory readahead + `blk_start_plug`) which replaces the built-in unpatched GKI `exfat` at `first_stage_init`, keeping fast exFAT SD card folder listing on both One UI and AOSP even when using third-party AnyKernel3 GKI `Image` builds.
+> - Stages the matched in-tree GKI 6.12 **`zsmalloc.ko` + `zram.ko`** (`CONFIG_ZRAM_MULTI_COMP=y`, `CONFIG_ZRAM_WRITEBACK=y`, `CONFIG_ZRAM_ANDROID_IOCTL=y`), enabling Linux 6.12 Multi-zRAM (`recomp_algorithm` / `recompress` with `lz4` + `zstd`) and real `backing_dev` / `writeback` (RAM Plus / `mmd`) across all branches.
+> - Automatically runs the strict [`scripts/aurora/check-kmi-modules.py`](scripts/aurora/check-kmi-modules.py) audit in CI and `package-zip.sh` across **every packaged `.ko`** against [`gki/aarch64/abi.stg`](gki/aarch64/abi.stg) (symbols + CRCs in exact `modules.load` order).
+>
+> **Limitation when using third-party GKI `Image` builds:**
+> - **Frozen `android17-6.18` KMI 7 (`2026-12+`) only:** older KMI 6 images (e.g. `6.12.81`/`6.12.92`), **non-frozen LTS builds** (e.g., `6.12.117 LTS`) or **different major kernel versions** (e.g., `6.18-android17`) will fail during `first_stage_init` due to `module_layout` / symbol mismatches with the vendor modules.
 
-Additional requirements are listed below based on patch type
+## Branches
 
-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+| Branch | Target ROM | Packaging | GKI / AnyKernel3 (`abi.stg`) | Status |
+| --- | --- | --- | --- | --- |
+| [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (UN1CA / stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Multi-zRAM | **100% strict `android17-6.18` KMI audited** | **Stable** on One UI 8 & 9 (3rd-party AnyKernel3 verified on One UI 9) |
+| [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`) | Unified direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + Multi-zRAM | **100% strict `android17-6.18` KMI audited** | **Stable** — verified on AOSP (Android 16/17) & 3rd-party AnyKernel3 |
+| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (UN1CA / stock-based) | Official KernelSU LKM (`android17-6.18`) + GPU OC/UV (`560/500/380/315/220 MHz`, max DDR, SSRM compat) + Multi-zRAM | **100% strict `android17-6.18` KMI audited** | **Stable** — One UI + pre-patched KSU LKM + GPU OC/UV |
+| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`) | Official KernelSU LKM (`android17-6.18`) + GPU OC/UV (`560/500/380/315/220 MHz`, max DDR) + Multi-zRAM | **100% strict `android17-6.18` KMI audited** | **Stable** — AOSP + pre-patched KSU LKM + GPU OC/UV |
 
-- If the patch is a cherry-pick from Linux mainline with no changes at all
-    - tag the patch subject with `UPSTREAM:`.
-    - add upstream commit information with a `(cherry picked from commit ...)` line
-    - if applicable, prefer to cherry-pick the commit from the corresponding LTS branch.
-    - append new signature tags (e.g. `Bug:`, `Change-Id:`, etc.) at the end to keep the
-      chronological order.
-    - Example:
-        - if the upstream commit message is
+## Guides & Documentation
+
+Complete step-by-step guides covering the Linux 6.18.39 bring-up roadmap, GKI 2.0 architecture, how Samsung One UI 8/9 & optical fingerprint biometrics work stably on Linux 6.12, `build.sh` stages, A73 DTS inventory, One UI vs AOSP differences, manual builds, and on-device debugging:
+
+- **English:** [`docs/GUIDE_EN.md`](docs/GUIDE_EN.md)
+- **Português-BR:** [`docs/GUIA_PT_BR.md`](docs/GUIA_PT_BR.md)
+- **Español:** [`docs/GUIA_ES.md`](docs/GUIA_ES.md)
+- **Deutsch (German):** [`docs/GUIDE_DE.md`](docs/GUIDE_DE.md)
+- **Հայերեն (Armenian):** [`docs/GUIDE_HY.md`](docs/GUIDE_HY.md)
+- **العربية (Arabic):** [`docs/GUIDE_AR.md`](docs/GUIDE_AR.md)
+- **中文 (Chinese):** [`docs/GUIDE_ZH.md`](docs/GUIDE_ZH.md)
+- **日本語 (Japanese):** [`docs/GUIDE_JA.md`](docs/GUIDE_JA.md)
+
+## Hardware Support
+
+| Subsystem | Components | Notes |
+| --- | --- | --- |
+| **SoC & Scheduler** | SM7325 (`yupik` / QCM6490 CLO 6.12), WALT, LPM, Bus-DCVS | `android_arch_task_struct_size=512`, Aurora scheduler/thermal tuning, `CONFIG_THERMAL_STATISTICS=y` |
+| **Display** | MSM DRM + 4 A73 AMOLED panels + `lcd` + `sec_panel_notifier_v2` | Panel variant auto-select, `FOD_PRESSED_LAYER_ZORDER` + `fod_dim_layer` + optical `finger_mask` HBM |
+| **Touch & Haptics** | `sec_core`, Synaptics S3908 (`fod_pressed` on `aosp`), `sec_vibrator`, `dc_vibrator` | Multi-panel firmware selection via ABL cmdline |
+| **Fingerprint** | Goodix GW9558X optical UDFPS | Under-display optical fingerprint with HBM mask coordination |
+| **Power & Thermal** | S2MU106 (MFD, charger, fuelgauge, MUIC, USB-PD, LEDs), SM5451, `sec-battery`, `sec_thermistor` | Exposes Samsung sysfs/hwmon plus standard `ap-therm`, `pa-therm`, and `wf-therm` thermal zones |
+| **Audio** | Bolero + Q6/ADSP + Cirrus Logic CS35L41 stereo amps + `sec_audio_sysfs` | VoIP PCM queue bounds `2..10` (`VOIP_MIN_Q_LEN`..`VOIP_MAX_Q_LEN`) |
+| **Camera** | Spectra 6.12 + A73 108MP / OIS / 6-sensor config + `s2mpb03` + `i2c-gpio` | Full A73 `a73xq_camera_conf.h` camera stack |
+| **Video & Graphics** | Adreno 642L KGSL + Venus/iris2 V4L2 (`msm-vidc`) | Split `.mdt` Venus firmware loader |
+| **Connectivity & Storage** | WCN6750 (`qcacld-3.0`, `icnss2`, BT), DataIPA/RMNET, `dev_ril_bridge`, NXP PN547 NFC, `sdhci-msm` | Full Wi-Fi/BT/Modem/NFC/SD card support; unlocked 5 GHz Wi-Fi + Mobile Hotspot concurrency (`skip_6g_and_indoor_freq` override + non-DBS passive dwell fix) and unsupported country-code fallback (`SY` → `AE`) |
+
+## Kernel Configuration
+
+Zenith Kernel follows the Android 16 GKI 6.12 layout (base `gki_defconfig` + vendor fragments) instead of a monolithic board defconfig:
+
+| Stage | Configs | Purpose |
+| --- | --- | --- |
+| **GKI `Image`** (`out/gki`) | [`gki_defconfig`](arch/arm64/configs/gki_defconfig) + [`vendor/a73xq_gki.fragment`](arch/arm64/configs/vendor/a73xq_gki.fragment) | Clean GKI kernel image (`-Zenith` localversion, LZ4 default ZRAM, `CONFIG_THERMAL_STATISTICS`) |
+| **SoC & Vendor Modules** (`out/lahaina`) | [`gki_defconfig`](arch/arm64/configs/gki_defconfig) + [`vendor/a73xq_gki.fragment`](arch/arm64/configs/vendor/a73xq_gki.fragment) + [`vendor/lahaina_perf.fragment`](arch/arm64/configs/vendor/lahaina_perf.fragment) + `KCONFIG_EXT_PREFIX=techpack/qcom-soc/` | SM7325 (`yupik`/`lahaina`) SoC modules and out-of-tree `techpack/` drivers |
+
+For LineageOS / AOSP device trees, run `FLAVOR=aosp ./build.sh all` to produce both a flashable TWRP zip and ready-to-import prebuilts (`Image`, `vendor_boot.dtb`, `dtbo.img`, and `modules/`).
+
+## Repository Layout
+
 ```
-        important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        UPSTREAM: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
-instead of `UPSTREAM:`.
-    - use the same tags as `UPSTREAM:`
-    - add comments about the changes under the `(cherry picked from commit ...)` line
-    - Example:
-```
-        BACKPORT: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
-
-- If the patch has been merged into an upstream maintainer tree, but has not yet
-been merged into Linux mainline
-    - tag the patch subject with `FROMGIT:`
-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`.
-This must be a branch on a tree which is normally merged into Linus's tree and is not rebased. For
-example, don't use `linux-next` which is rebased and never directly merged into Linus's tree, but
-you *can* use SHAs from `net` *or* `net-next`, which are merged into Linus's tree at various points
-in the release.
-    - if changes were required, use `BACKPORT: FROMGIT:`
-    - Example:
-        - if the commit message in the maintainer tree is
-```
-        important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        FROMGIT: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+.
+├── arch/arm64/
+│   ├── boot/dts/
+│   │   ├── vendor/              # Qualcomm SM7325 / yupik (QCM6490) base devicetree
+│   │   └── samsung/a73xq/       # All Galaxy A73 5G DTS/DTSI overlays
+│   └── configs/vendor/          # a73xq_gki.fragment + lahaina_perf.fragment
+├── drivers/, kernel/, mm/, net/, fs/, include/, ...   # Linux 6.18.39 ACK (android17-6.18-2026-12_r4, pre-patched)
+├── techpack/
+│   ├── qcom-soc/                # SM7325 SoC drivers (pre-patched)
+│   ├── display/                 # MSM DRM + Samsung 4 A73 AMOLED panels + lcd + notifier
+│   ├── mm-drivers/              # hw_fence, sync_fence, msm_ext_display
+│   ├── graphics/                # Adreno 642L KGSL
+│   ├── video/                   # Venus/iris2 V4L2 (msm-vidc)
+│   ├── camera/                  # Spectra 6.12 + A73 108MP/OIS/6-sensor config
+│   ├── audio/                   # Bolero + Q6/ADSP + Cirrus Logic CS35L41 stereo amps
+│   ├── wlan/                    # WCN6750 qcacld-3.0 + icnss2 + BT + subsys_compat
+│   ├── data/                    # dataipa + datarmnet + datarmnet-ext + modem-guard + drb
+│   ├── secure/                  # securemsm + ioncompat + frpc-adsprpc
+│   └── samsung/                 # A73 Samsung drivers (S2MU106, SM5451, Synaptics S3908,
+│                                #   Goodix GW9558X, NXP PN547, vibrator, sensors, compat, oneui)
+├── docs/                        # Complete bring-up & build guides (EN, PT-BR, ES, DE, HY, AR, ZH, JA)
+├── scripts/aurora/              # Packaging, aosp-fstab.qcom, DTB/thermal fixups, a52boot, ABL libufdt checker
+├── build.sh                     # Unified single-command build script
+└── .github/workflows/build.yml  # Self-contained GitHub Actions CI with per-stage caching
 ```
 
+## Building
 
-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
-    - tag the patch subject with `FROMLIST:`
-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
-a maintainer tree)
-    - if changes were required, use `BACKPORT: FROMLIST:`
-    - Example:
-```
-        FROMLIST: important patch from upstream
+Requires AOSP Clang (`clang-r596125` + `clang-r584948c/lib` for `LIBCLANG_PATH`), AOSP Rust `1.91.1.p4` (`main-kernel-2026`), `bindgen` (`0.72.0`), `pahole >= 1.29`, and standard kernel host tools (`dtc`, `fdtoverlay`, `lz4`, `cpio`, `python3`).
 
-        This is the detailed description of the important patch
+```bash
+# Full build + flashable TWRP zip (One UI):
+FLAVOR=oneui ./build.sh all
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+# Full build + unified TWRP zip + raw prebuilts (AOSP / LineageOS):
+FLAVOR=aosp ./build.sh all
 
-        Bug: 135791357
-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+# Incremental module rebuild + zip:
+./build.sh power zip
 ```
 
-- If a patch has been submitted to the community, but rejected, do NOT use the
-  `FROMLIST:` tag to try to hide this fact.  Use the `ANDROID:` tag as
-  described below as this must be considered as an Android-specific submission,
-  not an upstream submission as the community will not accept these changes
-  as-is.
+## CI & Artifacts
 
-## Requirements for Android-specific patches: `ANDROID:`
+Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui), [`aosp`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp), [`oneui-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu), or [`aosp-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) (or manual `workflow_dispatch`) runs [`.github/workflows/build.yml`](.github/workflows/build.yml) with per-stage git-tree caching and automatically publishes the flashable TWRP zip to [**GitHub Releases**](https://github.com/eversonsouzz/Zenith-Kernel/releases/latest), **GitHub Actions Artifacts**, and **Gofile** (direct link in the run summary).
 
-- If the patch is fixing a bug to Android-specific code
-    - tag the patch subject with `ANDROID:`
-    - add a `Fixes:` tag that cites the patch with the bug
-    - Example:
-```
-        ANDROID: fix android-specific bug in foobar.c
+## Credits
 
-        This is the detailed description of the important fix
-
-        Fixes: 1234abcd2468 ("foobar: add cool feature")
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch is a new feature
-    - tag the patch subject with `ANDROID:`
-    - add a `Bug:` tag with the Android bug (required for android-specific features)
-
-## Requirements for revert patches:
-
-- Add a reason for the revert
-- Do not delete or modify the revert information that is generated when using
-`git revert`
-- If modifications have been made after creating the revert, include a list of
-these in the commit message
-- Example:
-```
-        Revert "ANDROID: fix android-specific bug in foobar.c"
-
-        This reverts commit a57a7913f53e34c8a8d905444b126b3316146e69.
-
-        Reason for revert: Breaks a lot of internal tests
-
-        Additional modifications: Resolved merge conflicts
-
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+- [**@kusti420**](https://github.com/kusti420) — SM7325 / Galaxy A52s 5G (`a52sxq`) Linux 6.12 bring-up foundation & `a52*` / `a52sxq*` components
+- [**@Simon1511**](https://github.com/Simon1511) — LineageOS `sm7325` / `a73xq` AOSP kernel & UDFPS/HBM adaptations
+- [**@OmarAlsmehan**](https://github.com/OmarAlsmehan) — Nova-Kernel SM7325 reference
+- [**@utkustnr**](https://github.com/utkustnr) — MCK reference
+- [**@salvogiangri**](https://github.com/salvogiangri) — UN1CA
+- [**@eversonsouzz**](https://github.com/eversonsouzz) — Zenith Kernel Galaxy A73 5G port & maintenance
