@@ -60,6 +60,18 @@ jobs:
             git rev-parse "$@" | sha256sum | cut -c1-16
           }
 
+          GKI_HASH=$(hash_trees \
+            HEAD:Makefile \
+            HEAD:bazel/constants.scl \
+            HEAD:gki/aarch64/abi.stg \
+            HEAD:rust/Makefile \
+            HEAD:arch/arm64/configs/gki_defconfig \
+            HEAD:arch/arm64/configs/vendor/a73xq_gki.fragment \
+            HEAD:arch/arm64/include/uapi/asm/setup.h \
+            HEAD:fs/exfat/dir.c \
+            HEAD:drivers/iommu/of_iommu.c \
+            HEAD:security/selinux/hooks.c)
+
           BASE=$(hash_trees \
             HEAD:Makefile \
             HEAD:bazel/constants.scl \
@@ -80,6 +92,7 @@ jobs:
             echo "${name}=zenith618-${name}-v1-${h}" >> "$GITHUB_OUTPUT"
           }
 
+          echo "gki=zenith618-gki-v1-${GKI_HASH}" >> "$GITHUB_OUTPUT"
           echo "base=zenith618-base-v1-${BASE}" >> "$GITHUB_OUTPUT"
           emit secure      HEAD:techpack/secure/ioncompat HEAD:techpack/secure/securemsm
           emit display     HEAD:techpack/mm-drivers HEAD:techpack/display HEAD:techpack/graphics HEAD:techpack/samsung/qfprom-sys
@@ -220,6 +233,14 @@ jobs:
             out/sdk
           key: ${{ steps.keys.outputs.base }}
 
+      - name: Restore GKI-only cache (out/gki)
+        id: c_gki
+        if: ${{ !inputs.force_rebuild && steps.c_base.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: out/gki
+          key: ${{ steps.keys.outputs.gki }}
+
       - name: Restore secure cache
         id: c_secure
         if: ${{ !inputs.force_rebuild }}
@@ -333,9 +354,22 @@ jobs:
           key: ${{ steps.keys.outputs.camera }}
 
       # ---------------- Build + immediately save each stage ----------------
-      - name: Build Linux 6.18 GKI + SM7325 qcom-soc + base DTB
+      - name: Build Linux 6.18 GKI Image + modules
+        if: ${{ steps.c_base.outputs.cache-hit != 'true' && steps.c_gki.outputs.cache-hit != 'true' }}
+        run: |
+          ./build.sh gki
+          rm -f out/gki/.tmp_vmlinux*
+
+      - name: Save GKI-only cache (out/gki)
+        if: ${{ !inputs.force_rebuild && steps.c_base.outputs.cache-hit != 'true' && steps.c_gki.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: out/gki
+          key: ${{ steps.keys.outputs.gki }}
+
+      - name: Build SM7325 qcom-soc + base DTB + collect SDK
         if: ${{ steps.c_base.outputs.cache-hit != 'true' }}
-        run: ./build.sh gki config soc dtbs collect
+        run: ./build.sh config soc dtbs collect
 
       - name: Save GKI + SDK cache
         if: ${{ !inputs.force_rebuild && steps.c_base.outputs.cache-hit != 'true' }}
