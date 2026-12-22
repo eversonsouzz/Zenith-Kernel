@@ -501,12 +501,29 @@ static ssize_t num_pwrlevels_show(struct device *dev,
 
 static int _get_nearest_pwrlevel(struct kgsl_pwrctrl *pwr, unsigned int clock)
 {
-	int i;
+	int i, best = -ERANGE;
+	unsigned int best_diff = UINT_MAX;
 
 	for (i = pwr->num_pwrlevels - 1; i >= 0; i--) {
-		if (abs(pwr->pwrlevels[i].gpu_freq - clock) < 5000000)
+		unsigned int diff = (pwr->pwrlevels[i].gpu_freq >= clock) ?
+			(pwr->pwrlevels[i].gpu_freq - clock) :
+			(clock - pwr->pwrlevels[i].gpu_freq);
+
+		if (diff < 5000000)
 			return i;
+		if (diff < best_diff) {
+			best_diff = diff;
+			best = i;
+		}
 	}
+
+	/*
+	 * Samsung SSRM / HyPer on stock/UN1CA One UI writes legacy stock
+	 * frequencies (550 / 450 MHz) to gpu_max_clock. Map to the closest
+	 * available pwrlevel instead of failing with -ERANGE.
+	 */
+	if (clock > 0 && best >= 0)
+		return best;
 
 	return -ERANGE;
 }
@@ -2411,11 +2428,26 @@ int kgsl_pwrctrl_init(struct kgsl_device *device)
 		goto err;
 	}
 
-	/* Initialize the thermal clock constraints */
-	pwr->thermal_pwrlevel = 0;
-	result = dev_pm_qos_add_request(&pdev->dev, &pwr->sysfs_thermal_req,
-			DEV_PM_QOS_MAX_FREQUENCY,
-			PM_QOS_MAX_FREQUENCY_DEFAULT_VALUE);
+	/* Initialize the thermal clock constraints (boot-safe cap only if >563 MHz OC levels exist) */
+	{
+		s32 init_max_khz = PM_QOS_MAX_FREQUENCY_DEFAULT_VALUE;
+
+		pwr->thermal_pwrlevel = 0;
+		if (pwr->pwrlevels[0].gpu_freq > 563000000) {
+			for (i = 0; i < pwr->num_pwrlevels; i++) {
+				if (pwr->pwrlevels[i].gpu_freq <= 563000000) {
+					pwr->thermal_pwrlevel = i;
+					init_max_khz = pwr->pwrlevels[i].gpu_freq / 1000;
+					dev_info(device->dev,
+						"kgsl-oc: boot-safe cap at pwrlevel %d (%d kHz); write max_gpuclk to unlock OC\n",
+						i, init_max_khz);
+					break;
+				}
+			}
+		}
+		result = dev_pm_qos_add_request(&pdev->dev, &pwr->sysfs_thermal_req,
+				DEV_PM_QOS_MAX_FREQUENCY, init_max_khz);
+	}
 	if (result < 0)
 		dev_err(device->dev, "PM QoS sysfs thermal request failed:%d\n", result);
 
