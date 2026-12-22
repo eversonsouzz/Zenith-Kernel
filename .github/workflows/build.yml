@@ -54,6 +54,13 @@ jobs:
             *)     echo "FLAVOR=oneui" >> "$GITHUB_ENV" ;;
           esac
           BNAME="${{ inputs.build_name }}"
+          if [ "${GITHUB_REF_NAME}" = "oneui-ksu" ] || [ "${GITHUB_REF_NAME}" = "aosp-ksu" ]; then
+            case "$BNAME" in
+              "") BNAME="zenith-v1.0-ksu" ;;
+              *-ksu) ;;
+              *) BNAME="${BNAME}-ksu" ;;
+            esac
+          fi
           echo "BUILD_NAME=${BNAME:-zenith-v1.0}" >> "$GITHUB_ENV"
 
           hash_trees() {
@@ -496,6 +503,71 @@ jobs:
         uses: actions/cache/save@v4
         with: { path: out/modules/camera, key: "${{ steps.keys.outputs.camera }}" }
 
+      - name: Build official KernelSU LKM for 6.18.39 KMI 6 (KSU branches)
+        if: github.ref_name == 'oneui-ksu' || github.ref_name == 'aosp-ksu'
+        run: |
+          set -euo pipefail
+          CLANG="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r596125/bin"
+          RUSTBIN="$ANDROID_TREE/prebuilts/rust-toolchain/linux-x86/1.91.1.p4/bin"
+          BINDGEN="$ANDROID_TREE/prebuilts/clang-tools/linux-x86/bin/bindgen"
+          export LIBCLANG_PATH="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r584948c/lib"
+          export KBUILD_GENDWARFKSYMS_STABLE=1
+          export KBUILD_BUILD_USER=Zenith
+          export KBUILD_BUILD_HOST=Zenith-v1.0
+
+          rm -rf /tmp/ksu /tmp/ksu-obj
+          mkdir -p /tmp/ksu /tmp/ksu-obj/security/selinux
+
+          KSU_TAG=$(curl -sSfL -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/tiann/KernelSU/releases/latest \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin).get("tag_name",""))' 2>/dev/null || true)
+          KSU_TAG=${KSU_TAG:-v3.3.2}
+          echo "== Building official KernelSU LKM (${KSU_TAG}) against Zenith 6.18.39 (KMI 6) =="
+
+          curl -sSfL --retry 3 --retry-delay 3 \
+            "https://github.com/tiann/KernelSU/releases/download/${KSU_TAG}/ksud-x86_64-unknown-linux-musl" \
+            -o /tmp/ksu/ksud
+          chmod +x /tmp/ksu/ksud
+
+          git clone --branch "${KSU_TAG}" https://github.com/tiann/KernelSU.git /tmp/ksu/KernelSU
+
+          MODPOST=scripts/mod/modpost.c
+          cp "$MODPOST" /tmp/ksu/modpost.c.orig
+          trap 'cp /tmp/ksu/modpost.c.orig scripts/mod/modpost.c' EXIT
+          sed -i -E 's/^([[:space:]]*)check_exports\(mod\);/\1\/\/ check_exports(mod);/' "$MODPOST"
+          sed -i -E 's/^([[:space:]]*)s->module = exp->module;/\1\/\/ s->module = exp->module;/' "$MODPOST"
+          sed -i 's/^static void check_exports(/static void __attribute__((unused)) check_exports(/' "$MODPOST"
+          sed -i 's/__version_ext_names\\") =\\n/__version_ext_names\\") = \\"\\"\\n/' "$MODPOST"
+
+          cp out/dist/gki.config /tmp/ksu-obj/.config
+          ./scripts/config --file /tmp/ksu-obj/.config \
+            -d LTO_CLANG -e LTO_NONE -d LTO_CLANG_THIN -d LTO_CLANG_FULL -d THINLTO \
+            -e CONFIG_CFI_ICALL_NORMALIZE_INTEGERS
+
+          gcc -Isecurity/selinux/include security/selinux/genheaders.c -o /tmp/ksu-obj/genheaders
+          /tmp/ksu-obj/genheaders /tmp/ksu-obj/security/selinux/flask.h /tmp/ksu-obj/security/selinux/av_permissions.h
+
+          make -C "$PWD" O=/tmp/ksu-obj ARCH=arm64 LLVM="$CLANG/" \
+            RUSTC="$RUSTBIN/rustc" HOSTRUSTC="$RUSTBIN/rustc" BINDGEN="$BINDGEN" \
+            olddefconfig modules_prepare headers_install -j"$(nproc)"
+
+          MDIR=/tmp/ksu/KernelSU/kernel
+          make -C "$PWD" O=/tmp/ksu-obj ARCH=arm64 LLVM="$CLANG/" \
+            M="$MDIR" MO="$MDIR" CONFIG_KSU=m modules -j"$(nproc)"
+
+          gcc "$MDIR/tools/check_symbol.c" -o /tmp/ksu/check_symbol
+          /tmp/ksu/check_symbol "$MDIR/kernelsu.ko" out/sdk/vmlinux
+          cp "$MDIR/kernelsu.ko" /tmp/ksu/kernelsu.ko
+          "$CLANG/llvm-strip" -d /tmp/ksu/kernelsu.ko
+          /tmp/ksu/check_symbol /tmp/ksu/kernelsu.ko out/sdk/vmlinux
+          modinfo /tmp/ksu/kernelsu.ko
+          cp /tmp/ksu/modpost.c.orig "$MODPOST"
+          trap - EXIT
+
+          ls -lh /tmp/ksu/
+          echo "KSU_KSUD=/tmp/ksu/ksud" >> "$GITHUB_ENV"
+          echo "KSU_KO=/tmp/ksu/kernelsu.ko" >> "$GITHUB_ENV"
+
       - name: Package Zenith Kernel TWRP ZIP
         run: ./build.sh zip
 
@@ -542,6 +614,14 @@ jobs:
             echo "| Size | \`${ZIP_SIZE}\` |"
             echo "| Branch / Flavor | \`${GITHUB_REF_NAME}\` (\`${FLAVOR}\`) |"
             echo "| SHA256 | \`${SHA}\` |"
+            if [ "${GITHUB_REF_NAME}" = "oneui-ksu" ] || [ "${GITHUB_REF_NAME}" = "aosp-ksu" ]; then
+              echo ""
+              echo "### Included in this KSU build"
+              echo "- **Official KernelSU LKM (\`android17-6.18\` KMI 6)** compiled directly against Zenith \`6.18.39\` and patched into \`boot.img\`."
+              echo "- **Adreno 642L (bin 117) GPU OC/UV table:** \`560 MHz @ SVS_L1\` (max DDR bus) / \`500 MHz @ SVS\` (UV) / \`380 MHz @ LOW_SVS\` (UV) / \`315 MHz @ LOW_SVS\` / \`220 MHz @ LOW_SVS\` + enlarged 64K/1M GPU mempools."
+              echo "- **SSRM / HyPer compatibility:** nearest-frequency matching on \`gpu_max_clock\` / \`max_gpuclk\` so legacy 550/450 MHz writes never fail with \`-ERANGE\`."
+              echo "- **Linux 6.18 Auto Multi-zRAM + Writeback:** automatic \`zstd\` secondary compressor (\`recomp_algorithm\`) + 9-min background huge/idle recompression + \`writeback\`."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish TWRP ZIP to GitHub Release
