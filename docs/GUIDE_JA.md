@@ -1,6 +1,6 @@
-# 完全技術ガイド：Galaxy A73 5G（`a73xq` — Zenith Kernel）における Linux 6.12 の立ち上げ・構造理解・ビルド方法
+# 完全技術ガイド：Galaxy A73 5G（`a73xq` — Zenith Kernel）における Linux 6.18 の立ち上げ・構造理解・ビルド方法
 
-このドキュメントでは、**Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 向けに **Zenith Kernel v2.1（Linux 6.18.39）** をどのように立ち上げ、厳格な GKI KMI 互換性に合わせて強化し、ビルドしているかの**あらゆる技術的詳細**を網羅しています。対象は **One UI（One UI 8 & 9）** と **AOSP / LineageOS**（**Axion Android 16** および **LineageOS 24 / Android 17** で検証済み）の両方です。
+このドキュメントでは、**Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 向けに **Zenith Kernel v1.0（Linux 6.18.39）** をどのように立ち上げ、厳格な GKI KMI 互換性に合わせて強化し、ビルドしているかの**あらゆる技術的詳細**を網羅しています。対象は **One UI（One UI 8 & 9）** と **AOSP / LineageOS**（**Axion Android 16** および **LineageOS 24 / Android 17** で検証済み）の両方です。
 
 **誰でも**ステップバイステップで、独立してすべてを学習・再現・改変・デバッグできるように執筆されています。
 
@@ -13,7 +13,7 @@ Galaxy A73 5G は **Qualcomm Snapdragon 778G（`SM7325` / コードネーム `yu
 - Qualcomm は産業用・IoT 向けに **QCM6490（`yupik-iot` / `katmai`）** を製造しており、これは Snapdragon 778G（`SM7325`）と実質的に**同一のシリコン**を共有しています。
 - QCM6490 は長期 IoT サポート対象であるため、Qualcomm（**CodeLinaro / CLO**）が **Linux 6.12** まで公式に SoC ドライバを保守してきました。
 - Zenith Kernel は以下の **3 つの柱** を組み合わせて構成されています：
-  1. **GKI コア：** Google Android Common Kernel（**ACK `android17-6.18-2026-12_r7`**、Linux `6.18.39`、KMI 7）。厳格な `android17-6.18` KMI（`gki/aarch64/abi.stg`）に完全準拠。
+  1. **GKI コア：** Google Android Common Kernel（**ACK `android17-6.18-2026-12_r4`**、Linux `6.18.39`、KMI 6）。厳格な `android17-6.18` KMI（`gki/aarch64/abi.stg`）に完全準拠。
   2. **SoC ドライバ（`SM7325` / `QCM6490`）：** `techpack/qcom-soc/` + Qualcomm `techpack/` ツリー（Adreno 642L GPU、MSM DRM ディスプレイ、Spectra カメラ、Bolero/Q6 オーディオ、Venus ビデオ、WCN6750 Wi-Fi/BT、DataIPA/RMNET モデム、SecureMSM）。
   3. **Galaxy A73 5G ボードドライバ（`techpack/samsung/` + DTS）：** S2MU106 + SM5451（チャージャー／燃料ゲージ／MUIC／USB-PD／LED）、Synaptics S3908 タッチスクリーン（VBUS 充電ノイズ除去モード付き）、全 4 種の A73 AMOLED パネル、Goodix GW9558X 光学式指紋センサー、Cirrus Logic CS35L41 ステレオアンプ、NXP PN547 NFC、バイブレータ、ADSP センサー、および `exfat_aurora.ko`。
 
@@ -37,7 +37,7 @@ Zenith Kernel では、厳格な `android17-6.18` GKI 互換性を維持する�
 2. [`fs/exfat/dir.c`](../fs/exfat/dir.c)：Android / Samsung ストレージでの SD カードフォルダ一覧表示を高速化するための、exFAT ディレクトリ先読み（readahead）+ `blk_start_plug` 最適化。*（パッチ未適用のサードパーティ製 GKI イメージ向けには、アウトオブツリーの KMI クリーンな **`exfat_aurora.ko`** も同梱しています — セクション 13 参照。）*
 
 ### フェーズ 3 — クリーンな GKI（`out/gki`）のビルド + `qcom-soc` のステージング（`out/lahaina`）
-- `android17-6.18` と完全一致するツールチェインを準備します（**`AOSP Clang r536225`**、`Rust 1.82.0` + `aarch64-unknown-linux-musl` + `rust-src`、`bindgen 0.69.5`、`pahole >= 1.28`）。
+- `android17-6.18` と完全一致するツールチェインを準備します（**`AOSP Clang r596125`**、`Rust 1.91.1.p4` + `aarch64-unknown-linux-musl` + `rust-src`、`bindgen 0.72.1`、`pahole >= 1.29`）。
 - **`KBUILD_GENDWARFKSYMS_STABLE=1`** と **`-D__ANDROID_COMMON_KERNEL__`** を指定して、`out/gki`（`gki_defconfig` + `vendor/a73xq_gki.fragment`）で `Image` + `Module.symvers` をビルドします。また `CONFIG_RUST_INLINE_HELPERS` を無効化します（LLVM 19.1.1 rustc ビットコードと LLVM 19.0.1 clang の不整合による `__ashmem_init` の誤コンパイルを防ぐため）。
 - **`qcom-soc` ステージング**（`build.sh` 内の `ensure_soc_staging()`）を実行します：`drivers/`、`net/`、および `techpack/qcom-soc/common_sources.bzl` に記載されたファイルを `out/soc-repo-staging` へ配置し、`techpack/qcom-soc/` を重ねて **3 つの互換性 diff** を適用します：
   - `drivers/regulator/fixed.c` + `fixed.diff` → `qti_fixed_regulator.c`
@@ -95,11 +95,11 @@ flowchart TD
 | ファイル | 役割 |
 | --- | --- |
 | [`arch/arm64/configs/gki_defconfig`](../arch/arm64/configs/gki_defconfig) | アップストリームの Google GKI ベース（無改変のまま維持）。 |
-| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI の上書き設定（`CONFIG_LOCALVERSION="-Aurora"`、`# CONFIG_LOCALVERSION_AUTO is not set`、LZ4 デフォルト ZRAM、`CONFIG_THERMAL_STATISTICS=y`、LLVM 19.1.1/19.0.1 の `__ashmem_init` パニックを防ぐための `# CONFIG_RUST_INLINE_HELPERS is not set`）。 |
+| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI の上書き設定（`CONFIG_LOCALVERSION="-Zenith"`、`# CONFIG_LOCALVERSION_AUTO is not set`、LZ4 デフォルト ZRAM、`CONFIG_THERMAL_STATISTICS=y`、LLVM 19.1.1/19.0.1 の `__ashmem_init` パニックを防ぐための `# CONFIG_RUST_INLINE_HELPERS is not set`）。 |
 | [`arch/arm64/configs/vendor/lahaina_perf.fragment`](../arch/arm64/configs/vendor/lahaina_perf.fragment) | `out/lahaina` のみで SM7325 SoC モジュール（`ARCH_YUPIK`、`SCHED_WALT=m`、`MMC_SDHCI_MSM=m` など）を有効化。 |
 
 ### [`build.sh`](../build.sh) の全ステージ（依存関係順）
-1. **`gki`** — `clang-r536225`、`KBUILD_GENDWARFKSYMS_STABLE=1`、`-D__ANDROID_COMMON_KERNEL__` を用いて Linux 6.12 GKI `Image` + GKI モジュール（`out/gki`）をビルドし、公式 `android17-6.18` KMI CRC と一致させます（`scripts/aurora/check-kmi.py`）。
+1. **`gki`** — `clang-r596125`、`KBUILD_GENDWARFKSYMS_STABLE=1`、`-D__ANDROID_COMMON_KERNEL__` を用いて Linux 6.12 GKI `Image` + GKI モジュール（`out/gki`）をビルドし、公式 `android17-6.18` KMI CRC と一致させます（`scripts/aurora/check-kmi.py`）。
 2. **`config`** — `KCONFIG_EXT_PREFIX=techpack/qcom-soc/` 付きで `gki_defconfig` + `a73xq_gki.fragment` + `lahaina_perf.fragment` をマージし、`modules_prepare` を実行して `out/gki` の `Module.symvers`/`vmlinux` を `out/lahaina` へリンクします。
 3. **`soc`** — `out/soc-repo-staging` をステージング（3 つのパッチ適用）し、SM7325 `qcom-soc` モジュールをビルドします（Samsung の `IPC_SUB_IOCTL_SUBSYS_GET_RESTART` モデム SSR ioctl を含む `af_qrtr.c` を含む）。
 4. **`dtbs`** — ベースとなる `yupik.dtb` をビルドします（`DTC_FLAGS=-@`）。
@@ -202,9 +202,9 @@ sudo apt-get update && sudo apt-get install -y \
   pkg-config python3 rsync unzip zip zlib1g-dev zstd pahole
 ```
 必要なツールチェイン：
-- **AOSP Clang `clang-r536225`** *（`build.config.constants` と一致する公式 `android17-6.18` ツールチェイン）* + **`bindgen 0.69.5`**
+- **AOSP Clang `clang-r596125`** *（`build.config.constants` と一致する公式 `android17-6.18` ツールチェイン）* + **`bindgen 0.72.1`**
 - **Rust `1.82.0`**（ターゲット `aarch64-unknown-linux-musl` + `rust-src` を含む）
-- **`pahole >= 1.28`**
+- **`pahole >= 1.29`**
 
 *（最も簡単な近道：リポジトリをフォークして GitHub Actions で [`.github/workflows/build.yml`](../.github/workflows/build.yml) を実行してください。すべてのツールチェインを自動取得し、各ステージをキャッシュし、厳格な KMI 監査を実行した上で、フラッシュ可能な TWRP ZIP を **GitHub Releases**、**GitHub Actions Artifacts**、および **Gofile** へ自動公開します。）*
 
@@ -213,7 +213,7 @@ sudo apt-get update && sudo apt-get install -y \
 git clone -b aosp https://github.com/eversonsouzz/Zenith-Kernel.git
 cd Zenith-Kernel
 
-export CLANG=/path/to/clang-r536225/bin
+export CLANG=/path/to/clang-r596125/bin
 export BINDGEN=/path/to/bindgen
 export RUSTBIN=$HOME/.rustup/toolchains/1.82.0-x86_64-unknown-linux-gnu/bin
 
@@ -394,7 +394,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
    cp arch/arm64/configs/gki_defconfig /tmp/.config
    scripts/kconfig/merge_config.sh -m -O /tmp /tmp/.config arch/arm64/configs/vendor/a73xq_gki.fragment
    ```
-4. GitHub Actions では、`arch/arm64/configs/` 配下へのあらゆる編集によって `aurora-base` キャッシュキーが自動的にローテーションされ、クリーンな GKI 再ビルドが実行されます。
+4. GitHub Actions では、`arch/arm64/configs/` 配下へのあらゆる編集によって `zenith618-base` キャッシュキーが自動的にローテーションされ、クリーンな GKI 再ビルドが実行されます。
 
 ### `oneui` と `aosp` を手間なく同期し続ける
 - 共通のカーネル／ドライバ修正は **`oneui`** 上でクリーンかつ焦点を絞ったコミットとして作成します。
@@ -410,8 +410,8 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### Aurora が機能退行ゼロで 100% KMI クリーンを達成した方法
 
 1. **ツールチェインと CRC の完全整合：**
-   - 公式の `android17-6.18` **`clang-r536225`** を使用し、**`KBUILD_GENDWARFKSYMS_STABLE=1`** と **`-D__ANDROID_COMMON_KERNEL__`** を渡し、[`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py) で `Module.symvers` の CRC を検証します。
-   - `a73xq_gki.fragment` で `CONFIG_RUST_INLINE_HELPERS` を無効化し、`rustup` の Rust 1.82.0（LLVM 19.1.1）が LLVM 19.1.1 ビットコードを LLVM 19.0.1 `clang-r536225` へ渡すのではなく `.o` を直接出力するようにします（以前はこれが `__ashmem_init` を誤コンパイルし、起動 0.43 秒でパニックを引き起こしていました）。
+   - 公式の `android17-6.18` **`clang-r596125`** を使用し、**`KBUILD_GENDWARFKSYMS_STABLE=1`** と **`-D__ANDROID_COMMON_KERNEL__`** を渡し、[`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py) で `Module.symvers` の CRC を検証します。
+   - `a73xq_gki.fragment` で `CONFIG_RUST_INLINE_HELPERS` を無効化し、`rustup` の Rust 1.91.1.p4（LLVM 19.1.1）が LLVM 19.1.1 ビットコードを LLVM 19.0.1 `clang-r596125` へ渡すのではなく `.o` を直接出力するようにします（以前はこれが `__ashmem_init` を誤コンパイルし、起動 0.43 秒でパニックを引き起こしていました）。
 
 2. **`techpack/` 全体からすべての `__symbol_get()` / `__symbol_put()` 呼び出しを排除：**
    - 厳格な GKI カーネルでは `__symbol_get` / `__symbol_put` が削除されています。Aurora はモジュール間フックをすべて直接プッシュ登録、または arm64 セーフな weak データ初期化ポインタ（`R_AARCH64_ABS64`）に置き換えました：
@@ -441,7 +441,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### サードパーティ製 AnyKernel3 GKI 互換性マトリクス
 | 対象 | ステータス | 備考 |
 | --- | --- | --- |
-| **`aosp`（Android 16 / 17）** | **安定（Stable）** | サードパーティ製 `android17-6.18` GKI イメージ（例：AnyKernel3 経由の `android17-6.18 KMI 7`）で検証済み。 |
+| **`aosp`（Android 16 / 17）** | **安定（Stable）** | サードパーティ製 `android17-6.18` GKI イメージ（例：AnyKernel3 経由の `android17-6.18 KMI 6`）で検証済み。 |
 | **`oneui`（One UI 9）** | **検証済み（Verified）** | Aurora 自身の `boot.img` とサードパーティ製 `android17-6.18` AnyKernel3 GKI イメージの両方で動作。 |
 | **`oneui`（One UI 8）** | **Aurora `boot.img` を維持** | One UI 8 では Aurora 自身の `oneui` ビルドがクリーンに動作しますが、サードパーティ製 AnyKernel3 GKI イメージはブートアニメーションで停止します。 |
 | **非凍結 LTS / 他のメジャーバージョン** | **非対応（Unsupported）** | 非凍結 LTS ビルド（例：`6.12.117 LTS`）や別メジャーバージョン（例：`6.18-android17`）は、`first_stage_init` 中に `module_layout` / KMI シンボル CRC が破損します。 |
@@ -470,7 +470,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 4. **UFS インライン暗号化（`ICE_RAW=1`）：** `qcom_ice a52_no_hwkm=1` と `ufshcd_crypto_qti a52_raw_keys=1` により `/data` の FBE 復号を維持。
 
 ### 4. Samsung ブートローダ・RIL・メモリ固有の対策
-- **`COMMAND_LINE_SIZE=4096`** + `/chosen/bootargs` → `/firmware/android` ミラーリング（`a52sxq_dsp_boot.ko`）、**PROCA ヘッダマジック（`0xecefecef`）**、QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`**（One UI 初回起動時の IMEI 修正）、およびネイティブ **Linux 6.12 Multi-zRAM + Writeback**（GKI 6.12 `zsmalloc.ko` + `zram.ko`）。
+- **`COMMAND_LINE_SIZE=4096`** + `/chosen/bootargs` → `/firmware/android` ミラーリング（`a52sxq_dsp_boot.ko`）、**PROCA ヘッダマジック（`0xecefecef`）**、QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`**（One UI 初回起動時の IMEI 修正）、およびネイティブ **Linux 6.18 Auto Multi-zRAM + Writeback**（GKI 6.18 `zsmalloc.ko` + `zram.ko`）。
 
 ---
 

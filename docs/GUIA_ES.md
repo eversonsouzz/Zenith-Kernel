@@ -1,6 +1,6 @@
-# Guía Definitiva: Cómo Traer, Entender y Compilar Linux 6.12 en Galaxy A73 5G (`a73xq` — Zenith Kernel)
+# Guía Definitiva: Cómo Traer, Entender y Compilar Linux 6.18 en Galaxy A73 5G (`a73xq` — Zenith Kernel)
 
-Este documento reúne **todos los detalles técnicos** de cómo **Zenith Kernel v2.1 (Linux 6.18.39)** fue portado, endurecido para compatibilidad estricta con GKI KMI y compilado para el **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — tanto para **One UI (One UI 8 y 9)** como para **AOSP / LineageOS** (verificado en **Axion Android 16** y **LineageOS 24 / Android 17**).
+Este documento reúne **todos los detalles técnicos** de cómo **Zenith Kernel v1.0 (Linux 6.18.39)** fue portado, endurecido para compatibilidad estricta con GKI KMI y compilado para el **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — tanto para **One UI (One UI 8 y 9)** como para **AOSP / LineageOS** (verificado en **Axion Android 16** y **LineageOS 24 / Android 17**).
 
 Está escrito para que **cualquier persona** pueda aprender, reproducir, modificar y depurar todo **paso a paso y de forma independiente**.
 
@@ -13,13 +13,13 @@ El Galaxy A73 5G usa el SoC **Qualcomm Snapdragon 778G (`SM7325` / nombre en cla
 - Qualcomm fabrica el chip industrial/IoT **QCM6490 (`yupik-iot` / `katmai`)**, que comparte prácticamente el **mismo silicio** que el Snapdragon 778G (`SM7325`).
 - Al contar con soporte IoT a largo plazo, Qualcomm (**CodeLinaro / CLO**) mantuvo sus drivers oficiales de SoC hasta **Linux 6.12**.
 - Zenith Kernel combina **3 pilares**:
-  1. **Núcleo GKI:** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r7`**, Linux `6.18.39`, KMI 7), alineado con el KMI estricto de `android17-6.18` (`gki/aarch64/abi.stg`).
+  1. **Núcleo GKI:** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r4`**, Linux `6.18.39`, KMI 6), alineado con el KMI estricto de `android17-6.18` (`gki/aarch64/abi.stg`).
   2. **Drivers del SoC (`SM7325` / `QCM6490`):** `techpack/qcom-soc/` + árboles `techpack/` de Qualcomm (GPU Adreno 642L, Display MSM DRM, Cámara Spectra, Audio Bolero/Q6, Video Venus, Wi-Fi/BT WCN6750, Módem DataIPA/RMNET y SecureMSM).
   3. **Drivers de placa del Galaxy A73 5G (`techpack/samsung/` + DTS):** S2MU106 + SM5451 (cargador/fuelgauge/MUIC/USB-PD/LEDs), pantalla táctil Synaptics S3908 (con modo de rechazo de ruido de cargador VBUS), los 4 paneles AMOLED del A73, huella óptica Goodix GW9558X, amplificadores estéreo Cirrus Logic CS35L41, NFC NXP PN547, vibrador, sensores ADSP y `exfat_aurora.ko`.
 
 > [!NOTE]
 > **¿Por qué el repositorio no incluye 1,3 millones de commits de Linux?**
-> El historial completo de Git de Linux + ACK 6.12 supera los **4 GB**, choca con los límites de push/pack de GitHub y hace que clonar en Termux y CI sea muy lento. Por eso Aurora parte de **4 commits base limpios por capas** (`ACK 6.12.81` → `qcom-soc` → `techpack/*` de Qualcomm → drivers/DTS del A73 + `build.sh` + CI), y cada cambio posterior tiene historial normal por commit.
+> El historial completo de Git de Linux + ACK 6.12 supera los **4 GB**, choca con los límites de push/pack de GitHub y hace que clonar en Termux y CI sea muy lento. Por eso Zenith parte de **4 commits base limpios por capas** (`ACK 6.12.81` → `qcom-soc` → `techpack/*` de Qualcomm → drivers/DTS del A73 + `build.sh` + CI), y cada cambio posterior tiene historial normal por commit.
 
 ---
 
@@ -37,7 +37,7 @@ En Zenith Kernel el núcleo ACK permanece casi intacto para preservar la compati
 2. [`fs/exfat/dir.c`](../fs/exfat/dir.c): optimización de lectura anticipada de directorios exFAT (`readahead`) + `blk_start_plug` para un listado rápido de carpetas en tarjetas SD sobre almacenamiento Android/Samsung. *(Para imágenes GKI de terceros sin parchear, Aurora también incluye el módulo out-of-tree limpio para KMI **`exfat_aurora.ko`** — consulta la Sección 13).*
 
 ### Fase 3 — Compilar GKI limpio (`out/gki`) + Staging de `qcom-soc` (`out/lahaina`)
-- Configura la toolchain exacta de `android17-6.18` (**`AOSP Clang r536225`**, `Rust 1.82.0` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.69.5`, `pahole >= 1.28`).
+- Configura la toolchain exacta de `android17-6.18` (**`AOSP Clang r596125`**, `Rust 1.91.1.p4` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.72.1`, `pahole >= 1.29`).
 - Compila `Image` + `Module.symvers` en `out/gki` (`gki_defconfig` + `vendor/a73xq_gki.fragment`) con **`KBUILD_GENDWARFKSYMS_STABLE=1`** y **`-D__ANDROID_COMMON_KERNEL__`**, y desactiva `CONFIG_RUST_INLINE_HELPERS` (evita la compilación errónea entre el bitcode LLVM 19.1.1 de `rustc` y LLVM 19.0.1 de `clang` en `__ashmem_init`).
 - Ejecuta el **staging de `qcom-soc`** (`ensure_soc_staging()` en `build.sh`): copia `drivers/`, `net/` y archivos de `techpack/qcom-soc/common_sources.bzl` en `out/soc-repo-staging`, superpone `techpack/qcom-soc/` y aplica **3 diffs de compatibilidad**:
   - `drivers/regulator/fixed.c` + `fixed.diff` → `qti_fixed_regulator.c`
@@ -95,11 +95,11 @@ flowchart TD
 | Archivo | Propósito |
 | --- | --- |
 | [`arch/arm64/configs/gki_defconfig`](../arch/arm64/configs/gki_defconfig) | Base oficial GKI de Google (se mantiene intacta). |
-| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Ajustes GKI de Aurora (`CONFIG_LOCALVERSION="-Aurora"`, `# CONFIG_LOCALVERSION_AUTO is not set`, ZRAM por defecto en LZ4, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set` para evitar el panic de `__ashmem_init` entre LLVM 19.1.1 y 19.0.1). |
+| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Ajustes GKI de Aurora (`CONFIG_LOCALVERSION="-Zenith"`, `# CONFIG_LOCALVERSION_AUTO is not set`, ZRAM por defecto en LZ4, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set` para evitar el panic de `__ashmem_init` entre LLVM 19.1.1 y 19.0.1). |
 | [`arch/arm64/configs/vendor/lahaina_perf.fragment`](../arch/arm64/configs/vendor/lahaina_perf.fragment) | Activa los módulos del SoC SM7325 (`ARCH_YUPIK`, `SCHED_WALT=m`, `MMC_SDHCI_MSM=m`, etc.) únicamente en `out/lahaina`. |
 
 ### Cada etapa de [`build.sh`](../build.sh) en orden de dependencias
-1. **`gki`** — Compila el `Image` GKI de Linux 6.12 + módulos GKI (`out/gki`) con `clang-r536225`, `KBUILD_GENDWARFKSYMS_STABLE=1` y `-D__ANDROID_COMMON_KERNEL__`, coincidiendo con los CRCs oficiales del KMI `android17-6.18` (`scripts/aurora/check-kmi.py`).
+1. **`gki`** — Compila el `Image` GKI de Linux 6.12 + módulos GKI (`out/gki`) con `clang-r596125`, `KBUILD_GENDWARFKSYMS_STABLE=1` y `-D__ANDROID_COMMON_KERNEL__`, coincidiendo con los CRCs oficiales del KMI `android17-6.18` (`scripts/aurora/check-kmi.py`).
 2. **`config`** — Fusiona `gki_defconfig` + `a73xq_gki.fragment` + `lahaina_perf.fragment` con `KCONFIG_EXT_PREFIX=techpack/qcom-soc/`, ejecuta `modules_prepare` y enlaza `Module.symvers`/`vmlinux` desde `out/gki` hacia `out/lahaina`.
 3. **`soc`** — Prepara `out/soc-repo-staging` (con los 3 parches) y compila los módulos `qcom-soc` del SM7325 (incluyendo `af_qrtr.c` con el ioctl de SSR del módem `IPC_SUB_IOCTL_SUBSYS_GET_RESTART` de Samsung).
 4. **`dtbs`** — Compila el `yupik.dtb` base (`DTC_FLAGS=-@`).
@@ -202,9 +202,9 @@ sudo apt-get update && sudo apt-get install -y \
   pkg-config python3 rsync unzip zip zlib1g-dev zstd pahole
 ```
 Toolchains requeridas:
-- **AOSP Clang `clang-r536225`** *(toolchain oficial de `android17-6.18` acorde con `build.config.constants`)* + **`bindgen 0.69.5`**
+- **AOSP Clang `clang-r596125`** *(toolchain oficial de `android17-6.18` acorde con `build.config.constants`)* + **`bindgen 0.72.1`**
 - **Rust `1.82.0`** con el target `aarch64-unknown-linux-musl` + `rust-src`
-- **`pahole >= 1.28`**
+- **`pahole >= 1.29`**
 
 *(Atajo más sencillo: haz un fork del repositorio y ejecuta [`.github/workflows/build.yml`](../.github/workflows/build.yml) en GitHub Actions — descarga automáticamente todas las toolchains, almacena en caché cada etapa, ejecuta la auditoría KMI estricta y publica el ZIP flasheable para TWRP en **GitHub Releases**, **GitHub Actions Artifacts** y **Gofile**).*
 
@@ -213,7 +213,7 @@ Toolchains requeridas:
 git clone -b aosp https://github.com/eversonsouzz/Zenith-Kernel.git
 cd Zenith-Kernel
 
-export CLANG=/path/to/clang-r536225/bin
+export CLANG=/path/to/clang-r596125/bin
 export BINDGEN=/path/to/bindgen
 export RUSTBIN=$HOME/.rustup/toolchains/1.82.0-x86_64-unknown-linux-gnu/bin
 
@@ -394,7 +394,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
    cp arch/arm64/configs/gki_defconfig /tmp/.config
    scripts/kconfig/merge_config.sh -m -O /tmp /tmp/.config arch/arm64/configs/vendor/a73xq_gki.fragment
    ```
-4. En GitHub Actions, cualquier edición bajo `arch/arm64/configs/` rota automáticamente la clave de caché `aurora-base` y dispara una recompilación limpia de GKI.
+4. En GitHub Actions, cualquier edición bajo `arch/arm64/configs/` rota automáticamente la clave de caché `zenith618-base` y dispara una recompilación limpia de GKI.
 
 ### Mantener `oneui` y `aosp` sincronizados sin esfuerzo
 - Realiza las correcciones compartidas de kernel/drivers en **`oneui`** como commits limpios y enfocados.
@@ -410,8 +410,8 @@ A partir de **Zenith Kernel v1.9**, tanto **`oneui`** como **`aosp`** cuentan co
 ### Cómo Logró Aurora un 100% de Limpieza KMI (Cero Regresiones de Funciones)
 
 1. **Alineación de Toolchain y CRCs:**
-   - Usa **`clang-r536225`** oficial de `android17-6.18`, pasa **`KBUILD_GENDWARFKSYMS_STABLE=1`** y **`-D__ANDROID_COMMON_KERNEL__`**, y verifica los CRCs de `Module.symvers` mediante [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py).
-   - Desactiva `CONFIG_RUST_INLINE_HELPERS` en `a73xq_gki.fragment` para que Rust 1.82.0 de `rustup` (LLVM 19.1.1) emita `.o` directamente en lugar de pasar bitcode LLVM 19.1.1 a `clang-r536225` con LLVM 19.0.1 (lo que antes compilaba mal `__ashmem_init` provocando un panic al arrancar a los 0,43 s).
+   - Usa **`clang-r596125`** oficial de `android17-6.18`, pasa **`KBUILD_GENDWARFKSYMS_STABLE=1`** y **`-D__ANDROID_COMMON_KERNEL__`**, y verifica los CRCs de `Module.symvers` mediante [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py).
+   - Desactiva `CONFIG_RUST_INLINE_HELPERS` en `a73xq_gki.fragment` para que Rust 1.91.1.p4 de `rustup` (LLVM 19.1.1) emita `.o` directamente en lugar de pasar bitcode LLVM 19.1.1 a `clang-r596125` con LLVM 19.0.1 (lo que antes compilaba mal `__ashmem_init` provocando un panic al arrancar a los 0,43 s).
 
 2. **Eliminación de Todas las Llamadas `__symbol_get()` / `__symbol_put()` en `techpack/`:**
    - `__symbol_get` / `__symbol_put` se eliminan en kernels GKI estrictos. Aurora reemplazó cada gancho entre módulos por registro directo por empuje (*push*) o punteros de inicialización de datos débiles seguros para arm64 (`R_AARCH64_ABS64`):
@@ -441,16 +441,16 @@ A partir de **Zenith Kernel v1.9**, tanto **`oneui`** como **`aosp`** cuentan co
 ### Matriz de Compatibilidad con GKI AnyKernel3 de Terceros
 | Objetivo | Estado | Notas |
 | --- | --- | --- |
-| **`aosp` (Android 16 / 17)** | **Estable** | Verificado con imágenes GKI `android17-6.18` de terceros (ej., `android17-6.18 KMI 7` mediante AnyKernel3). |
+| **`aosp` (Android 16 / 17)** | **Estable** | Verificado con imágenes GKI `android17-6.18` de terceros (ej., `android17-6.18 KMI 6` mediante AnyKernel3). |
 | **`oneui` (One UI 9)** | **Verificado** | Funciona tanto con el `boot.img` de Aurora como con imágenes GKI AnyKernel3 `android17-6.18` de terceros. |
 | **`oneui` (One UI 8)** | **Mantener `boot.img` de Aurora** | La compilación `oneui` propia de Aurora funciona limpiamente en One UI 8, mientras que las imágenes GKI AnyKernel3 de terceros se quedan congeladas en la animación de arranque en One UI 8. |
 | **LTS no congelados / Otras versiones mayores** | **No soportado** | Compilaciones LTS no congeladas (ej., `6.12.117 LTS`) o versiones mayores diferentes (ej., `6.18-android17`) rompen `module_layout` / los CRCs de símbolos KMI durante `first_stage_init`. |
 
-Con este manual de ingeniería de principio a fin, ¡cualquier persona puede entender, depurar y evolucionar Linux 6.12 en Galaxy A73 5G de manera completamente independiente!
+Con este manual de ingeniería de principio a fin, ¡cualquier persona puede entender, depurar y evolucionar Linux 6.18 en Galaxy A73 5G de manera completamente independiente!
 
 ---
 
-## 14. Cómo Funcionan Samsung One UI (8 y 9) y la Biometría de Forma Estable en Linux 6.12 GKI
+## 14. Cómo Funcionan Samsung One UI (8 y 9) y la Biometría de Forma Estable en Linux 6.18 GKI
 
 Una pregunta frecuente entre desarrolladores de kernel es: *"¿Cómo funcionan de forma estable Samsung One UI, los servicios de sistema/Knox y el lector óptico de huellas en Linux 6.12 si el teléfono salió de fábrica con Linux 5.4 y blobs propietarios?"*
 
@@ -470,7 +470,7 @@ Cuatro capas trabajan en conjunto sin tocar el firmware de fábrica de la TZ:
 4. **Cifrado UFS Inline (`ICE_RAW=1`):** `qcom_ice a52_no_hwkm=1` y `ufshcd_crypto_qti a52_raw_keys=1` mantienen el cifrado FBE `/data` con la TZ 5.4.
 
 ### 4. Quirks de Arranque Samsung, RIL y Memoria
-- **`COMMAND_LINE_SIZE=4096`** + espejo de `/chosen/bootargs` a `/firmware/android` (`a52sxq_dsp_boot.ko`), **magic PROCA (`0xecefecef` en `Image+0x28`)**, ioctl QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`** (IMEI en primer arranque de One UI) y **Linux 6.12 Multi-zRAM + Writeback** (`zsmalloc.ko` + `zram.ko` nativos de GKI 6.12).
+- **`COMMAND_LINE_SIZE=4096`** + espejo de `/chosen/bootargs` a `/firmware/android` (`a52sxq_dsp_boot.ko`), **magic PROCA (`0xecefecef` en `Image+0x28`)**, ioctl QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`** (IMEI en primer arranque de One UI) y **Linux 6.18 Auto Multi-zRAM + Writeback** (`zsmalloc.ko` + `zram.ko` nativos de GKI 6.12).
 
 ---
 

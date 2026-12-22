@@ -1,6 +1,6 @@
-# Ամբողջական ուղեցույց. Ինչպես գործարկել, հասկանալ և կառուցել Linux 6.12-ը Galaxy A73 5G-ի վրա (`a73xq` — Zenith Kernel)
+# Ամբողջական ուղեցույց. Ինչպես գործարկել, հասկանալ և կառուցել Linux 6.18-ը Galaxy A73 5G-ի վրա (`a73xq` — Zenith Kernel)
 
-Այս փաստաթուղթը պարունակում է **յուրաքանչյուր տեխնիկական մանրամասնություն** այն մասին, թե ինչպես է **Zenith Kernel v2.1 (Linux 6.18.39)** միջուկը գործարկվել, ամրապնդվել խիստ GKI KMI համատեղելիության համար և կառուցվել **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** սարքի համար՝ թե՛ **One UI (One UI 8 և 9)**, թե՛ **AOSP / LineageOS** համակարգերի համար (ստուգված **Axion Android 16** և **LineageOS 24 / Android 17** համակարգերի վրա)։
+Այս փաստաթուղթը պարունակում է **յուրաքանչյուր տեխնիկական մանրամասնություն** այն մասին, թե ինչպես է **Zenith Kernel v1.0 (Linux 6.18.39)** միջուկը գործարկվել, ամրապնդվել խիստ GKI KMI համատեղելիության համար և կառուցվել **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** սարքի համար՝ թե՛ **One UI (One UI 8 և 9)**, թե՛ **AOSP / LineageOS** համակարգերի համար (ստուգված **Axion Android 16** և **LineageOS 24 / Android 17** համակարգերի վրա)։
 
 Այն գրված է այնպես, որ **յուրաքանչյուրը** կարողանա սովորել, վերարտադրել, փոփոխել և վրիպազերծել ամեն ինչ **քայլ առ քայլ և ինքնուրույն**։
 
@@ -13,7 +13,7 @@ Galaxy A73 5G-ն օգտագործում է **Qualcomm Snapdragon 778G (`SM7325` 
 - Qualcomm-ը արտադրում է արդյունաբերական/IoT **QCM6490 (`yupik-iot` / `katmai`)** չիպը, որը գործնականում կիսում է **նույն սիլիկոնը**, ինչ Snapdragon 778G-ն (`SM7325`)։
 - Քանի որ QCM6490-ն ունի երկարաժամկետ IoT աջակցություն, Qualcomm-ը (**CodeLinaro / CLO**) պաշտոնապես պահպանել է դրա SoC դրայվերները մինչև **Linux 6.12**։
 - Zenith Kernel-ը միավորում է **3 հիմնասյուն**.
-  1. **GKI միջուկ (Core).** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r7`**, Linux `6.18.39`, KMI 7)՝ համապատասխանեցված խիստ `android17-6.18` KMI-ին (`gki/aarch64/abi.stg`)։
+  1. **GKI միջուկ (Core).** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r4`**, Linux `6.18.39`, KMI 6)՝ համապատասխանեցված խիստ `android17-6.18` KMI-ին (`gki/aarch64/abi.stg`)։
   2. **SoC դրայվերներ (`SM7325` / `QCM6490`).** `techpack/qcom-soc/` + Qualcomm `techpack/` ծառեր (Adreno 642L GPU, MSM DRM Display, Spectra տեսախցիկ, Bolero/Q6 աուդիո, Venus վիդեո, WCN6750 Wi-Fi/BT, DataIPA/RMNET մոդեմ, SecureMSM)։
   3. **Galaxy A73 5G սարքի (Board) դրայվերներ (`techpack/samsung/` + DTS).** S2MU106 + SM5451 (լիցքավորիչ/մարտկոցի չափիչ/MUIC/USB-PD/LED-ներ), Synaptics S3908 սենսորային էկրան (VBUS լիցքավորիչի աղմուկի ճնշման ռեժիմով), A73-ի բոլոր 4 AMOLED վահանակները, Goodix GW9558X օպտիկական մատնահետքի սենսոր, Cirrus Logic CS35L41 ստերեո ուժեղացուցիչներ, NXP PN547 NFC, թրթռիչ (vibrator), ADSP սենսորներ և `exfat_aurora.ko`։
 
@@ -37,7 +37,7 @@ Zenith Kernel-ում ACK միջուկը մնում է գրեթե ամբողջո�
 2. [`fs/exfat/dir.c`](../fs/exfat/dir.c). exFAT պանակների նախաընթերցման (readahead) + `blk_start_plug` օպտիմալացում՝ Android/Samsung պահեստում SD քարտի պանակների արագ ցուցադրման համար։ *(Երրորդ կողմի չպատչավորված GKI պատկերների համար Aurora-ն տրամադրում է նաև ծառից դուրս KMI-մաքուր **`exfat_aurora.ko`** մոդուլը — տե՛ս Բաժին 13։)*
 
 ### Փուլ 3 — Կառուցել մաքուր GKI (`out/gki`) + նախապատրաստել `qcom-soc` (`out/lahaina`)
-- Կարգավորեք ճշգրիտ `android17-6.18` գործիքաշարը (toolchain) (**`AOSP Clang r536225`**, `Rust 1.82.0` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.69.5`, `pahole >= 1.28`)։
+- Կարգավորեք ճշգրիտ `android17-6.18` գործիքաշարը (toolchain) (**`AOSP Clang r596125`**, `Rust 1.91.1.p4` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.72.1`, `pahole >= 1.29`)։
 - Կառուցեք `Image` + `Module.symvers`-ը `out/gki`-ում (`gki_defconfig` + `vendor/a73xq_gki.fragment`)՝ օգտագործելով **`KBUILD_GENDWARFKSYMS_STABLE=1`** և **`-D__ANDROID_COMMON_KERNEL__`**, և անջատեք `CONFIG_RUST_INLINE_HELPERS`-ը (կանխում է LLVM 19.1.1 rustc bitcode-ի և LLVM 19.0.1 clang-ի սխալ կոմպիլյացիան `__ashmem_init`-ում)։
 - Գործարկեք **`qcom-soc` նախապատրաստումը (staging)** (`ensure_soc_staging()`՝ `build.sh`-ում). պատրաստում է `drivers/`, `net/` և `techpack/qcom-soc/common_sources.bzl`-ից ֆայլերը `out/soc-repo-staging`-ում, վրայից տեղադրում է `techpack/qcom-soc/`-ը և կիրառում **3 համատեղելիության diff**՝
   - `drivers/regulator/fixed.c` + `fixed.diff` → `qti_fixed_regulator.c`
@@ -95,11 +95,11 @@ flowchart TD
 | Ֆայլ | Նշանակություն |
 | --- | --- |
 | [`arch/arm64/configs/gki_defconfig`](../arch/arm64/configs/gki_defconfig) | Պաշտոնական Google GKI հիմք (պահվում է անձեռնմխելի)։ |
-| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI վերասահմանումներ (`CONFIG_LOCALVERSION="-Aurora"`, `# CONFIG_LOCALVERSION_AUTO is not set`, LZ4 լռելյայն ZRAM, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set`՝ LLVM 19.1.1/19.0.1 `__ashmem_init` panic-ը կանխելու համար)։ |
+| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI վերասահմանումներ (`CONFIG_LOCALVERSION="-Zenith"`, `# CONFIG_LOCALVERSION_AUTO is not set`, LZ4 լռելյայն ZRAM, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set`՝ LLVM 19.1.1/19.0.1 `__ashmem_init` panic-ը կանխելու համար)։ |
 | [`arch/arm64/configs/vendor/lahaina_perf.fragment`](../arch/arm64/configs/vendor/lahaina_perf.fragment) | Միացնում է SM7325 SoC մոդուլները (`ARCH_YUPIK`, `SCHED_WALT=m`, `MMC_SDHCI_MSM=m` և այլն) միայն `out/lahaina`-ում։ |
 
 ### [`build.sh`](../build.sh)-ի յուրաքանչյուր փուլ՝ ըստ կախվածության հերթականության
-1. **`gki`** — Կառուցում է Linux 6.12 GKI `Image` + GKI մոդուլները (`out/gki`)՝ `clang-r536225`-ով, `KBUILD_GENDWARFKSYMS_STABLE=1`-ով և `-D__ANDROID_COMMON_KERNEL__`-ով՝ համընկնելով պաշտոնական `android17-6.18` KMI CRC-ների հետ (`scripts/aurora/check-kmi.py`)։
+1. **`gki`** — Կառուցում է Linux 6.12 GKI `Image` + GKI մոդուլները (`out/gki`)՝ `clang-r596125`-ով, `KBUILD_GENDWARFKSYMS_STABLE=1`-ով և `-D__ANDROID_COMMON_KERNEL__`-ով՝ համընկնելով պաշտոնական `android17-6.18` KMI CRC-ների հետ (`scripts/aurora/check-kmi.py`)։
 2. **`config`** — Միավորում է `gki_defconfig` + `a73xq_gki.fragment` + `lahaina_perf.fragment`-ը `KCONFIG_EXT_PREFIX=techpack/qcom-soc/`-ով, գործարկում է `modules_prepare` և կապում `Module.symvers`/`vmlinux`-ը `out/gki`-ից `out/lahaina`։
 3. **`soc`** — Նախապատրաստում է `out/soc-repo-staging`-ը (3 պատչերով) և կառուցում SM7325 `qcom-soc` մոդուլները (ներառյալ `af_qrtr.c`-ն՝ Samsung-ի `IPC_SUB_IOCTL_SUBSYS_GET_RESTART` մոդեմի SSR ioctl-ով)։
 4. **`dtbs`** — Կառուցում է բազային `yupik.dtb`-ն (`DTC_FLAGS=-@`)։
@@ -202,9 +202,9 @@ sudo apt-get update && sudo apt-get install -y \
   pkg-config python3 rsync unzip zip zlib1g-dev zstd pahole
 ```
 Անհրաժեշտ գործիքաշարեր (toolchains)՝
-- **AOSP Clang `clang-r536225`** *(պաշտոնական `android17-6.18` գործիքաշար՝ համապատասխան `build.config.constants`-ին)* + **`bindgen 0.69.5`**
+- **AOSP Clang `clang-r596125`** *(պաշտոնական `android17-6.18` գործիքաշար՝ համապատասխան `build.config.constants`-ին)* + **`bindgen 0.72.1`**
 - **Rust `1.82.0`**՝ `aarch64-unknown-linux-musl` թիրախով + `rust-src`
-- **`pahole >= 1.28`**
+- **`pahole >= 1.29`**
 
 *(Ամենահեշտ ճանապարհը. fork արեք պահոցը և գործարկեք [`.github/workflows/build.yml`](../.github/workflows/build.yml)-ը GitHub Actions-ում — այն ավտոմատ կերպով ներբեռնում է բոլոր գործիքաշարերը, քեշավորում յուրաքանչյուր փուլ, կատարում խիստ KMI աուդիտ և հրապարակում TWRP ZIP ֆայլը **GitHub Releases**, **GitHub Actions Artifacts** և **Gofile** հարթակներում։)*
 
@@ -213,7 +213,7 @@ sudo apt-get update && sudo apt-get install -y \
 git clone -b aosp https://github.com/eversonsouzz/Zenith-Kernel.git
 cd Zenith-Kernel
 
-export CLANG=/path/to/clang-r536225/bin
+export CLANG=/path/to/clang-r596125/bin
 export BINDGEN=/path/to/bindgen
 export RUSTBIN=$HOME/.rustup/toolchains/1.82.0-x86_64-unknown-linux-gnu/bin
 
@@ -394,7 +394,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
    cp arch/arm64/configs/gki_defconfig /tmp/.config
    scripts/kconfig/merge_config.sh -m -O /tmp /tmp/.config arch/arm64/configs/vendor/a73xq_gki.fragment
    ```
-4. GitHub Actions-ում `arch/arm64/configs/`-ի տակ ցանկացած փոփոխություն ավտոմատ կերպով թարմացնում է `aurora-base` քեշի բանալին և գործարկում մաքուր GKI վերակառուցում։
+4. GitHub Actions-ում `arch/arm64/configs/`-ի տակ ցանկացած փոփոխություն ավտոմատ կերպով թարմացնում է `zenith618-base` քեշի բանալին և գործարկում մաքուր GKI վերակառուցում։
 
 ### `oneui`-ի և `aosp`-ի համաժամեցումն առանց ջանքի
 - Կատարեք ընդհանուր միջուկի/դրայվերների ուղղումները **`oneui`** ճյուղում՝ որպես մաքուր, կենտրոնացված commit-ներ։
@@ -410,8 +410,8 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### Ինչպես Aurora-ն հասավ 100% KMI մաքրության (առանց ֆունկցիոնալ կորուստների)
 
 1. **Գործիքաշարի և CRC համապատասխանեցում.**
-   - Օգտագործում է պաշտոնական `android17-6.18` **`clang-r536225`**, փոխանցում է **`KBUILD_GENDWARFKSYMS_STABLE=1`** և **`-D__ANDROID_COMMON_KERNEL__`**, և ստուգում `Module.symvers` CRC-ները [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py)-ի միջոցով։
-   - Անջատում է `CONFIG_RUST_INLINE_HELPERS`-ը `a73xq_gki.fragment`-ում, որպեսզի `rustup` Rust 1.82.0-ն (LLVM 19.1.1) ուղղակիորեն արտադրի `.o` ֆայլեր՝ LLVM 19.1.1 bitcode-ը LLVM 19.0.1 `clang-r536225`-ին փոխանցելու փոխարեն (ինչը նախկինում սխալ էր կոմպիլացնում `__ashmem_init`-ը՝ առաջացնելով boot panic 0.43 վայրկյանում)։
+   - Օգտագործում է պաշտոնական `android17-6.18` **`clang-r596125`**, փոխանցում է **`KBUILD_GENDWARFKSYMS_STABLE=1`** և **`-D__ANDROID_COMMON_KERNEL__`**, և ստուգում `Module.symvers` CRC-ները [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py)-ի միջոցով։
+   - Անջատում է `CONFIG_RUST_INLINE_HELPERS`-ը `a73xq_gki.fragment`-ում, որպեսզի `rustup` Rust 1.91.1.p4-ն (LLVM 19.1.1) ուղղակիորեն արտադրի `.o` ֆայլեր՝ LLVM 19.1.1 bitcode-ը LLVM 19.0.1 `clang-r596125`-ին փոխանցելու փոխարեն (ինչը նախկինում սխալ էր կոմպիլացնում `__ashmem_init`-ը՝ առաջացնելով boot panic 0.43 վայրկյանում)։
 
 2. **Հեռացվել են բոլոր `__symbol_get()` / `__symbol_put()` կանչերը `techpack/`-ում.**
    - `__symbol_get` / `__symbol_put`-ը հեռացված են խիստ GKI միջուկներում։ Aurora-ն փոխարինել է միջմոդուլային յուրաքանչյուր կապ ուղղակի գրանցմամբ (push registration) կամ arm64-անվտանգ թույլ տվյալների նախնականացման ցուցիչներով (`R_AARCH64_ABS64`).
@@ -441,7 +441,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### 3-րդ կողմի AnyKernel3 GKI համատեղելիության մատրիցա
 | Թիրախ | Կարգավիճակ | Նշումներ |
 | --- | --- | --- |
-| **`aosp` (Android 16 / 17)** | **Կայուն** | Ստուգված է 3-րդ կողմի `android17-6.18` GKI պատկերներով (օրինակ՝ `android17-6.18 KMI 7`՝ AnyKernel3-ի միջոցով)։ |
+| **`aosp` (Android 16 / 17)** | **Կայուն** | Ստուգված է 3-րդ կողմի `android17-6.18` GKI պատկերներով (օրինակ՝ `android17-6.18 KMI 6`՝ AnyKernel3-ի միջոցով)։ |
 | **`oneui` (One UI 9)** | **Ստուգված** | Աշխատում է թե՛ Aurora-ի `boot.img`-ով, թե՛ 3-րդ կողմի `android17-6.18` AnyKernel3 GKI պատկերներով։ |
 | **`oneui` (One UI 8)** | **Պահեք Aurora `boot.img`-ը** | Aurora-ի սեփական `oneui` կառուցումն աշխատում է մաքուր One UI 8-ի վրա, մինչդեռ 3-րդ կողմի AnyKernel3 GKI պատկերները կանգ են առնում բեռնման անիմացիայի վրա One UI 8-ում։ |
 | **Չսառեցված LTS / Այլ հիմնական տարբերակներ** | **Չաջակցվող** | Չսառեցված LTS կառուցումները (օրինակ՝ `6.12.117 LTS`) կամ այլ հիմնական տարբերակները (օրինակ՝ `6.18-android17`) կոտրում են `module_layout` / KMI սիմվոլների CRC-ները `first_stage_init`-ի ընթացքում։ |
@@ -470,7 +470,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 4. **UFS Inline գաղտնագրում (`ICE_RAW=1`).** `qcom_ice a52_no_hwkm=1` և `ufshcd_crypto_qti a52_raw_keys=1` FBE `/data`-ի համար:
 
 ### 4. Samsung բեռնիչի, RIL-ի և հիշողության առանձնահատկություններ
-- **`COMMAND_LINE_SIZE=4096`** + `/chosen/bootargs` → `/firmware/android` հայելավորում (`a52sxq_dsp_boot.ko`), **PROCA magic (`0xecefecef`)**, QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`** (առաջին միացման IMEI ուղղում) և **Linux 6.12 Multi-zRAM + Writeback** (`zsmalloc.ko` + `zram.ko`):
+- **`COMMAND_LINE_SIZE=4096`** + `/chosen/bootargs` → `/firmware/android` հայելավորում (`a52sxq_dsp_boot.ko`), **PROCA magic (`0xecefecef`)**, QRTR **`IPC_SUB_IOCTL_SUBSYS_GET_RESTART`** (առաջին միացման IMEI ուղղում) և **Linux 6.18 Auto Multi-zRAM + Writeback** (`zsmalloc.ko` + `zram.ko`):
 
 ---
 

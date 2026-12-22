@@ -1,29 +1,29 @@
-# Definitive Guide: How to Bring Up, Understand & Build Linux 6.12 on Galaxy A73 5G (`a73xq` — Zenith Kernel)
+# Definitive Guide: How to Bring Up, Understand & Build Linux 6.18 on Galaxy A73 5G (`a73xq` — Zenith Kernel)
 
-This document contains **every technical detail** of how **Zenith Kernel v2.1 (Linux 6.18.39)** was brought up, hardened for strict GKI KMI compatibility, and built for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — for both **One UI (One UI 8 & 9)** and **AOSP / LineageOS** (verified on **Axion Android 16** and **LineageOS 24 / Android 17**).
+This document contains **every technical detail** of how **Zenith Kernel v1.0 (Linux 6.18.39)** was brought up, hardened for strict GKI KMI compatibility, and built for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — for both **One UI (One UI 8 & 9)** and **AOSP / LineageOS** (verified on **Axion Android 16** and **LineageOS 24 / Android 17**).
 
 It is written so **anyone** can learn, reproduce, modify, and debug everything **step by step and independently**.
 
 ---
 
-## 1. How Does a 2022 Phone (Linux 5.4) Run Linux 6.12?
+## 1. How Does a 2022 Phone (Linux 5.4) Run Linux 6.18?
 
 The Galaxy A73 5G uses the **Qualcomm Snapdragon 778G (`SM7325` / codename `yupik`)**, which shipped with **Linux 5.4**. Bringing a phone straight from 5.4 to 6.12 from scratch is normally nearly impossible — what makes it possible on SM7325 is its sibling IoT chip:
 
 - Qualcomm produces the industrial/IoT **QCM6490 (`yupik-iot` / `katmai`)**, which shares essentially the **same silicon** as Snapdragon 778G (`SM7325`).
 - Because QCM6490 has long-term IoT support, Qualcomm (**CodeLinaro / CLO**) officially maintained its SoC drivers all the way to **Linux 6.12**.
 - Zenith Kernel combines **3 pillars**:
-  1. **GKI Core:** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r7`**, Linux `6.18.39`, KMI 7), aligned with strict `android17-6.18` KMI (`gki/aarch64/abi.stg`).
+  1. **GKI Core:** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r4`**, Linux `6.18.39`, KMI 6), aligned with strict `android17-6.18` KMI (`gki/aarch64/abi.stg`).
   2. **SoC Drivers (`SM7325` / `QCM6490`):** `techpack/qcom-soc/` + Qualcomm `techpack/` trees (Adreno 642L GPU, MSM DRM Display, Spectra Camera, Bolero/Q6 Audio, Venus Video, WCN6750 Wi-Fi/BT, DataIPA/RMNET Modem, SecureMSM).
   3. **Galaxy A73 5G Board Drivers (`techpack/samsung/` + DTS):** S2MU106 + SM5451 (charger/fuelgauge/MUIC/USB-PD/LEDs), Synaptics S3908 touchscreen (with VBUS charger noise-rejection mode), all 4 A73 AMOLED panels, Goodix GW9558X optical fingerprint, Cirrus Logic CS35L41 stereo amps, NXP PN547 NFC, vibrator, ADSP sensors, and `exfat_aurora.ko`.
 
 > [!NOTE]
 > **Why doesn't the repo carry 1.3 million Linux commits?**
-> Full Linux + ACK 6.12 git history exceeds **4 GB**, hits GitHub push/pack limits, and slows down cloning on Termux and CI. Aurora starts from **4 clean layered base commits** (`ACK 6.12.81` → `qcom-soc` → Qualcomm `techpack/*` → A73 drivers/DTS + `build.sh` + CI), and every change on top has normal per-commit history.
+> Full Linux + ACK 6.12 git history exceeds **4 GB**, hits GitHub push/pack limits, and slows down cloning on Termux and CI. Zenith builds upon **4 clean layered base commits** (`ACK 6.12.81` → `qcom-soc` → Qualcomm `techpack/*` → A73 drivers/DTS + `build.sh` + CI), and every change on top has normal per-commit history.
 
 ---
 
-## 2. Complete Roadmap: How to Bring Up Linux 6.12 From Scratch (7 Phases)
+## 2. Complete Roadmap: How to Bring Up Linux 6.18 From Scratch (7 Phases)
 
 If you want to learn how to **bring up Linux 6.12 on a 5.4 Qualcomm/Samsung device from day one**, follow these 7 real engineering phases:
 
@@ -32,12 +32,12 @@ If you want to learn how to **bring up Linux 6.12 on a 5.4 Qualcomm/Samsung devi
 - Gather **Google ACK `android17-6.18`**, the **CLO `qcom-soc` 6.12 tree**, and its vendor config fragment (`lahaina_perf.fragment`).
 
 ### Phase 2 — Apply Minimal Core ACK Patches (Keep GKI Clean!)
-In Zenith Kernel, the ACK core stays almost completely untouched so strict `android17-6.18` GKI compatibility is preserved (this is also why **KernelSU LKM** and third-party `AnyKernel3` GKI images work out of the box with zero in-tree patches!). Only 2 core edits live in Aurora's own `Image`:
+In Zenith Kernel, the ACK core stays almost completely untouched so strict `android17-6.18` GKI compatibility is preserved (this is also why **KernelSU LKM** and third-party `AnyKernel3` GKI images work out of the box with zero in-tree patches!). Only 2 core edits live in Zenith's own `Image`:
 1. [`arch/arm64/include/uapi/asm/setup.h`](../arch/arm64/include/uapi/asm/setup.h): set `COMMAND_LINE_SIZE` to **`4096`** — Samsung's ABL bootloader appends ~3.2 KiB of bootargs; Linux's default `2048` truncates them. *(For third-party 2048-byte GKI images, `a52sxq_dsp_boot.ko` also mirrors untruncated `/chosen/bootargs` into `/firmware/android` — see Section 13.)*
 2. [`fs/exfat/dir.c`](../fs/exfat/dir.c): exFAT directory readahead + `blk_start_plug` optimization for fast SD card folder listing on Android/Samsung storage. *(For third-party unpatched GKI images, Aurora also ships the out-of-tree KMI-clean **`exfat_aurora.ko`** — see Section 13.)*
 
 ### Phase 3 — Build Clean GKI (`out/gki`) + Stage `qcom-soc` (`out/lahaina`)
-- Set up the exact `android17-6.18` toolchain (**`AOSP Clang r536225`**, `Rust 1.82.0` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.69.5`, `pahole >= 1.28`).
+- Set up the exact `android17-6.18` toolchain (**`AOSP Clang r596125`**, `Rust 1.91.1.p4` + `aarch64-unknown-linux-musl` + `rust-src`, `bindgen 0.72.1`, `pahole >= 1.29`).
 - Build `Image` + `Module.symvers` in `out/gki` (`gki_defconfig` + `vendor/a73xq_gki.fragment`) with **`KBUILD_GENDWARFKSYMS_STABLE=1`** and **`-D__ANDROID_COMMON_KERNEL__`**, and disable `CONFIG_RUST_INLINE_HELPERS` (prevents LLVM 19.1.1 rustc bitcode vs LLVM 19.0.1 clang miscompilation in `__ashmem_init`).
 - Run **`qcom-soc` staging** (`ensure_soc_staging()` in `build.sh`): stages `drivers/`, `net/`, and files from `techpack/qcom-soc/common_sources.bzl` into `out/soc-repo-staging`, overlays `techpack/qcom-soc/`, and applies **3 compatibility diffs**:
   - `drivers/regulator/fixed.c` + `fixed.diff` → `qti_fixed_regulator.c`
@@ -95,11 +95,11 @@ flowchart TD
 | File | Purpose |
 | --- | --- |
 | [`arch/arm64/configs/gki_defconfig`](../arch/arm64/configs/gki_defconfig) | Upstream Google GKI base (kept untouched). |
-| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI overrides (`CONFIG_LOCALVERSION="-Aurora"`, `# CONFIG_LOCALVERSION_AUTO is not set`, LZ4 default ZRAM, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set` to prevent LLVM 19.1.1/19.0.1 `__ashmem_init` panic). |
+| [`arch/arm64/configs/vendor/a73xq_gki.fragment`](../arch/arm64/configs/vendor/a73xq_gki.fragment) | Aurora GKI overrides (`CONFIG_LOCALVERSION="-Zenith"`, `# CONFIG_LOCALVERSION_AUTO is not set`, LZ4 default ZRAM, `CONFIG_THERMAL_STATISTICS=y`, `# CONFIG_RUST_INLINE_HELPERS is not set` to prevent LLVM 19.1.1/19.0.1 `__ashmem_init` panic). |
 | [`arch/arm64/configs/vendor/lahaina_perf.fragment`](../arch/arm64/configs/vendor/lahaina_perf.fragment) | Enables SM7325 SoC modules (`ARCH_YUPIK`, `SCHED_WALT=m`, `MMC_SDHCI_MSM=m`, etc.) only in `out/lahaina`. |
 
 ### Every [`build.sh`](../build.sh) stage in dependency order
-1. **`gki`** — Builds Linux 6.12 GKI `Image` + GKI modules (`out/gki`) with `clang-r536225`, `KBUILD_GENDWARFKSYMS_STABLE=1`, and `-D__ANDROID_COMMON_KERNEL__`, matching official `android17-6.18` KMI CRCs (`scripts/aurora/check-kmi.py`).
+1. **`gki`** — Builds Linux 6.18 GKI `Image` + GKI modules (`out/gki`) with `clang-r596125`, `KBUILD_GENDWARFKSYMS_STABLE=1`, and `-D__ANDROID_COMMON_KERNEL__`, matching official `android17-6.18` KMI CRCs (`scripts/aurora/check-kmi.py`).
 2. **`config`** — Merges `gki_defconfig` + `a73xq_gki.fragment` + `lahaina_perf.fragment` with `KCONFIG_EXT_PREFIX=techpack/qcom-soc/`, runs `modules_prepare`, and links `Module.symvers`/`vmlinux` from `out/gki` into `out/lahaina`.
 3. **`soc`** — Stages `out/soc-repo-staging` (with the 3 patches) and builds SM7325 `qcom-soc` modules (including `af_qrtr.c` with Samsung's `IPC_SUB_IOCTL_SUBSYS_GET_RESTART` modem SSR ioctl).
 4. **`dtbs`** — Builds base `yupik.dtb` (`DTC_FLAGS=-@`).
@@ -116,7 +116,7 @@ flowchart TD
 15. **`modem`** — `dataipa` + `datarmnet` + `datarmnet-ext` + `a52_modem_guard` + `dev_ril_bridge` (pushes DRB notifier to `msm_drm`).
 16. **`nfc`** — NXP PN547 `nfc_sec.ko`.
 17. **`sensors`** — `adsp_factory_dlkm.ko` (KMI-clean VFS wrapper + direct `sec_vibrator` binding).
-18. **`oneui`** — One UI compat modules + **`exfat_aurora.ko`** (out-of-tree KMI-clean exFAT driver with directory readahead + `blk_start_plug`) + native Linux 6.12 `ntfs3.ko`.
+18. **`oneui`** — One UI compat modules + **`exfat_aurora.ko`** (out-of-tree KMI-clean exFAT driver with directory readahead + `blk_start_plug`) + native Linux 6.18 `ntfs3.ko`.
 19. **`camera`** — Spectra 6.12 `camera.ko` (`CAM_CONF=a73xq_camera_conf.h`) + `i2c-gpio.ko`.
 20. **`zip`** — Runs `scripts/aurora/package-zip.sh` (including strict KMI audit via `scripts/aurora/check-kmi-modules.py`).
 
@@ -202,9 +202,9 @@ sudo apt-get update && sudo apt-get install -y \
   pkg-config python3 rsync unzip zip zlib1g-dev zstd pahole
 ```
 Required toolchains:
-- **AOSP Clang `clang-r536225`** *(official `android17-6.18` toolchain matching `build.config.constants`)* + **`bindgen 0.69.5`**
+- **AOSP Clang `clang-r596125`** *(official `android17-6.18` toolchain matching `build.config.constants`)* + **`bindgen 0.72.1`**
 - **Rust `1.82.0`** with target `aarch64-unknown-linux-musl` + `rust-src`
-- **`pahole >= 1.28`**
+- **`pahole >= 1.29`**
 
 *(Easiest shortcut: fork the repo and run [`.github/workflows/build.yml`](../.github/workflows/build.yml) in GitHub Actions — it fetches every toolchain automatically, caches every stage, runs the strict KMI audit, and publishes the flashable TWRP ZIP to **GitHub Releases**, **GitHub Actions Artifacts**, and **Gofile**.)*
 
@@ -213,7 +213,7 @@ Required toolchains:
 git clone -b aosp https://github.com/eversonsouzz/Zenith-Kernel.git
 cd Zenith-Kernel
 
-export CLANG=/path/to/clang-r536225/bin
+export CLANG=/path/to/clang-r596125/bin
 export BINDGEN=/path/to/bindgen
 export RUSTBIN=$HOME/.rustup/toolchains/1.82.0-x86_64-unknown-linux-gnu/bin
 
@@ -394,7 +394,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
    cp arch/arm64/configs/gki_defconfig /tmp/.config
    scripts/kconfig/merge_config.sh -m -O /tmp /tmp/.config arch/arm64/configs/vendor/a73xq_gki.fragment
    ```
-4. In GitHub Actions, any edit under `arch/arm64/configs/` automatically rotates the `aurora-base` cache key and triggers a clean GKI rebuild.
+4. In GitHub Actions, any edit under `arch/arm64/configs/` automatically rotates the `zenith618-base` cache key and triggers a clean GKI rebuild.
 
 ### Keeping `oneui` and `aosp` in sync effortlessly
 - Make shared kernel/driver fixes on **`oneui`** as clean, focused commits.
@@ -407,14 +407,14 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 
 Starting in **Zenith Kernel v1.9**, both **`oneui`** and **`aosp`** have unified **100% strict `android17-6.18` KMI compatibility** (`CONFIG_TRIM_UNUSED_KSYMS=y` + `abi_symbollist.raw`). This means every single vendor `.ko` inside `vendor_boot.img` only imports symbols exported by Google's frozen `android17-6.18` ABI, allowing users to flash official Google GKI, **WildKernels**, **KernelSU-Next**, or **SUSFS** `AnyKernel3.zip` / `Image` builds directly onto `boot.img` without `Unknown symbol` errors.
 
-### How Aurora Achieved 100% KMI Cleanliness (Zero Feature Regressions)
+### How Zenith Achieved 100% KMI Cleanliness (Zero Feature Regressions)
 
 1. **Toolchain & CRC Alignment:**
-   - Uses official `android17-6.18` **`clang-r536225`**, passes **`KBUILD_GENDWARFKSYMS_STABLE=1`** and **`-D__ANDROID_COMMON_KERNEL__`**, and verifies `Module.symvers` CRCs via [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py).
-   - Disables `CONFIG_RUST_INLINE_HELPERS` in `a73xq_gki.fragment` so `rustup` Rust 1.82.0 (LLVM 19.1.1) emits `.o` directly instead of feeding LLVM 19.1.1 bitcode to LLVM 19.0.1 `clang-r536225` (which previously miscompiled `__ashmem_init` into a boot panic at 0.43 s).
+   - Uses official `android17-6.18` **`clang-r596125`**, passes **`KBUILD_GENDWARFKSYMS_STABLE=1`** and **`-D__ANDROID_COMMON_KERNEL__`**, and verifies `Module.symvers` CRCs via [`scripts/aurora/check-kmi.py`](../scripts/aurora/check-kmi.py).
+   - Disables `CONFIG_RUST_INLINE_HELPERS` in `a73xq_gki.fragment` so `rustup` Rust 1.91.1.p4 (LLVM 19.1.1) emits `.o` directly instead of feeding LLVM 19.1.1 bitcode to LLVM 19.0.1 `clang-r596125` (which previously miscompiled `__ashmem_init` into a boot panic at 0.43 s).
 
 2. **Eliminated All `__symbol_get()` / `__symbol_put()` Calls Across `techpack/`:**
-   - `__symbol_get` / `__symbol_put` are stripped in strict GKI kernels. Aurora replaced every cross-module hook with direct push registration or arm64-safe weak data-initializer pointers (`R_AARCH64_ABS64`):
+   - `__symbol_get` / `__symbol_put` are stripped in strict GKI kernels. Zenith replaced every cross-module hook with direct push registration or arm64-safe weak data-initializer pointers (`R_AARCH64_ABS64`):
      - `msm_drm` ↔ `dev_ril_bridge`: `msm_drm` exports `ss_a52_drb_set_registrar()`, and `dev_ril_bridge_init()` pushes `register_dev_ril_bridge_event_notifier`.
      - `sec_common_fn` ↔ `vbus_notifier`: `sec_common_fn` exports `sec_input_vbus_bind_ops()`, and `vbus_notifier_init()` pushes VBUS notifier ops (preserving charger noise-rejection mode).
      - `adsp_factory_dlkm` ↔ `sec_vibrator`: loads `sec_vibrator.ko` + `dc_vibrator.ko` immediately before `adsp_factory_dlkm.ko` for direct binding.
@@ -432,7 +432,7 @@ Starting in **Zenith Kernel v1.9**, both **`oneui`** and **`aosp`** have unified
    - `a52sxq_dsp_boot.ko` reads the untruncated live Device Tree `/chosen/bootargs` during `first_stage_init` and mirrors every `androidboot.<key>=<val>` into `/firmware/android/<key>` using KMI-exported OF APIs (`of_chosen`, `of_find_node_opts_by_path`, `of_get_property`, `of_get_child_by_name`, `of_add_property`), so second-stage `init` populates every `ro.boot.*` property cleanly.
 
 5. **Out-of-Tree KMI-Clean exFAT (`exfat_aurora.ko` — [`mk-exfat-aurora.py`](../techpack/samsung/oneui/exfat/mk-exfat-aurora.py)):**
-   - Packages Aurora's patched `fs/exfat` (`exfat_dir_readahead` + `blk_start_plug`) as a KMI-clean vendor module loaded before `sdfat.ko` in `first_stage_init`.
+   - Packages Zenith's patched `fs/exfat` (`exfat_dir_readahead` + `blk_start_plug`) as a KMI-clean vendor module loaded before `sdfat.ko` in `first_stage_init`.
    - At `module_init()`, it unregisters the built-in unpatched GKI `exfat` filesystem and registers itself as `exfat` (using dedicated SLUB cache names to avoid collisions), guaranteeing fast SD card directory browsing even on 3rd-party AnyKernel3 GKI images.
 
 6. **Automated CI & Packaging Audit ([`scripts/aurora/check-kmi-modules.py`](../scripts/aurora/check-kmi-modules.py)):**
@@ -441,25 +441,25 @@ Starting in **Zenith Kernel v1.9**, both **`oneui`** and **`aosp`** have unified
 ### 3rd-Party AnyKernel3 GKI Compatibility Matrix
 | Target | Status | Notes |
 | --- | --- | --- |
-| **`aosp` (Android 16 / 17)** | **Stable** | Verified with 3rd-party `android17-6.18` GKI images (e.g., `android17-6.18 KMI 7` via AnyKernel3). |
-| **`oneui` (One UI 9)** | **Verified** | Works with both Aurora's `boot.img` and 3rd-party `android17-6.18` AnyKernel3 GKI images. |
-| **`oneui` (One UI 8)** | **Keep Aurora `boot.img`** | Aurora's own `oneui` build works cleanly on One UI 8, while 3rd-party AnyKernel3 GKI images hang at the boot animation on One UI 8. |
+| **`aosp` (Android 16 / 17)** | **Stable** | Verified with 3rd-party `android17-6.18` GKI images (e.g., `android17-6.18 KMI 6` via AnyKernel3). |
+| **`oneui` (One UI 9)** | **Verified** | Works with both Zenith's `boot.img` and 3rd-party `android17-6.18` AnyKernel3 GKI images. |
+| **`oneui` (One UI 8)** | **Keep Aurora `boot.img`** | Zenith's own `oneui` build works cleanly on One UI 8, while 3rd-party AnyKernel3 GKI images hang at the boot animation on One UI 8. |
 | **Non-frozen LTS / Other Major Versions** | **Unsupported** | Non-frozen LTS builds (e.g., `6.12.117 LTS`) or different major versions (e.g., `6.18-android17`) break `module_layout` / KMI symbol CRCs during `first_stage_init`. |
 
-With this end-to-end engineering handbook, anyone can understand, debug, and evolve Linux 6.12 on Galaxy A73 5G completely independently!
+With this end-to-end engineering handbook, anyone can understand, debug, and evolve Linux 6.18 on Galaxy A73 5G completely independently!
 
 ---
 
-## 14. How Samsung One UI (8 & 9) & Biometrics Work Stably on Linux 6.12 GKI
+## 14. How Samsung One UI (8 & 9) & Biometrics Work Stably on Linux 6.18 GKI
 
 A frequent question from kernel developers is: *"How do Samsung One UI, Knox/system services, and optical fingerprint biometrics run stably on Linux 6.12 when the phone shipped with Linux 5.4 and closed-source vendor blobs?"*
 
 ### 1. Open-Source GPL Samsung Kernel Drivers vs. Closed-Source Userspace Blobs
-- **Samsung's kernel drivers are not closed-source:** under GPLv2, Samsung publishes the full C source code for all kernel-side subsystems (`opensource.samsung.com`). In Aurora, zero prebuilt `.ko` binaries are used — every Samsung driver (`freecess`, `sec_argos`, `input_booster`, `sdp_dek`, `sec-battery`, `s2mu106`, `sm5451`, `synaptics_ts`, `fingerprint`, `sec_panel_notifier_v2`, `sec_audio_sysfs`, `ufs_sec_sysfs`, `blk_sec_stats`) was ported in C from Linux 5.4 to Linux 6.12 APIs (`proc_ops`, `class_create`, modern timers/folios, KMI-clean hooks without `symbol_get()`) and compiled out-of-tree into `vendor_boot.img`.
+- **Samsung's kernel drivers are not closed-source:** under GPLv2, Samsung publishes the full C source code for all kernel-side subsystems (`opensource.samsung.com`). In Zenith, zero prebuilt `.ko` binaries are used — every Samsung driver (`freecess`, `sec_argos`, `input_booster`, `sdp_dek`, `sec-battery`, `s2mu106`, `sm5451`, `synaptics_ts`, `fingerprint`, `sec_panel_notifier_v2`, `sec_audio_sysfs`, `ufs_sec_sysfs`, `blk_sec_stats`) was ported in C from Linux 5.4 to Linux 6.12 APIs (`proc_ops`, `class_create`, modern timers/folios, KMI-clean hooks without `symbol_get()`) and compiled out-of-tree into `vendor_boot.img`.
 - **Why closed-source HALs keep working:** proprietary vendor blobs (`/vendor/lib64/*` HALs for camera, audio, biometrics, sensors, RIL, power) run in **userspace**, firmwares (`a660_gmu.bin`, modem, ADSP, WCN6750, Venus) run on **coprocessors**, and Trusted Apps (Keymaster, Gatekeeper, biometrics) run inside **TrustZone**. None of them link against internal kernel structs — they talk to the kernel strictly through **`/sys`, `/dev`, and `ioctl` ABIs**. By exposing the exact same sysfs paths, device nodes, and ioctls as 5.4, One UI 8 & 9 run natively without crashes.
 
 ### 2. One UI Framework & System Stability Modules (`techpack/samsung/oneui/`)
-One UI's `system_server`, `vold`, and SSRM/HyPer daemons expect Samsung-specific kernel interfaces. Aurora loads them in deterministic dependency order during `first_stage_init` (and automatically skips `ONEUI_ONLY` modules on `aosp` builds):
+One UI's `system_server`, `vold`, and SSRM/HyPer daemons expect Samsung-specific kernel interfaces. Zenith loads them in deterministic dependency order during `first_stage_init` (and automatically skips `ONEUI_ONLY` modules on `aosp` builds):
 - **`freecess.ko`** — Samsung's process freezer used by One UI background management.
 - **`sdp_dek.ko`** — Knox Sensitive Data Protection (SDP) key management interface expected by `vold` / Knox storage.
 - **`sec_argos.ko`, `input_booster.ko`, `cpufreq_limit.ko`** — Samsung IRQ/network affinity, touch boost, and thermal/DVFS frequency ceiling nodes (paired with nearest-frequency matching on `gpu_max_clock` so legacy SSRM/HyPer writes never fail with `-ERANGE`).
@@ -467,7 +467,7 @@ One UI's `system_server`, `vold`, and SSRM/HyPer daemons expect Samsung-specific
 
 ### 3. Optical Fingerprint Biometrics & Legacy 5.4 TrustZone Bridge
 Biometrics rarely fail because of the sensor driver alone — four layers must align simultaneously:
-1. **Legacy TrustZone / TEE Bridge (`techpack/secure/`):** factory TZ firmware is untouched; Aurora bridges Linux 6.12 to SM7325's 5.4 TZ ABI via **`qseecom_dlkm.ko`**, **`smcinvoke_dlkm.ko`**, **`ioncompat.ko`** (translating legacy ION allocations expected by 5.4 TAs/HALs to Linux 6.12 DMA-BUF heaps), and **`qcom_scm a52_no_shm_bridge=1`** (disabling 6.12 SHM Bridge calls unsupported by 5.4 TZ), while blocklisting incompatible modules (`tz_log_dlkm`, `smmu_proxy_dlkm`).
+1. **Legacy TrustZone / TEE Bridge (`techpack/secure/`):** factory TZ firmware is untouched; Zenith bridges Linux 6.12 to SM7325's 5.4 TZ ABI via **`qseecom_dlkm.ko`**, **`smcinvoke_dlkm.ko`**, **`ioncompat.ko`** (translating legacy ION allocations expected by 5.4 TAs/HALs to Linux 6.12 DMA-BUF heaps), and **`qcom_scm a52_no_shm_bridge=1`** (disabling 6.12 SHM Bridge calls unsupported by 5.4 TZ), while blocklisting incompatible modules (`tz_log_dlkm`, `smmu_proxy_dlkm`).
 2. **Sensor + Samsung Sysfs (`techpack/samsung/fingerprint/`):** **`fingerprint.ko`** (Goodix GW9558X SPI/GPIO/regulator control) + **`fingerprint_sysfs.ko`** exposing `/sys/class/fingerprint/*` expected by Samsung's Biometrics HAL.
 3. **Display HBM & Finger Mask (`techpack/display/`):** `msm_drm.ko` + `lcd.ko` + `sec_panel_notifier_v2.ko` provide optical UDFPS High-Brightness Mode (HBM) synchronization across all 4 A73 AMOLED panel variants.
 4. **UFS Inline Crypto (`ICE_RAW=1`):** `qcom_ice a52_no_hwkm=1` and `ufshcd_crypto_qti a52_raw_keys=1` keep FBE `/data` encryption working with the 5.4 TZ without HWKM errors.
@@ -476,7 +476,7 @@ Biometrics rarely fail because of the sensor driver alone — four layers must a
 - **`COMMAND_LINE_SIZE=4096` + `/chosen/bootargs` mirroring:** prevents truncation of Samsung ABL's ~3.2 KiB kernel cmdline (and `a52sxq_dsp_boot.ko` mirrors `androidboot.*` into `/firmware/android` even on 2048-byte 3rd-party GKI images).
 - **PROCA magic (`0xecefecef` at `Image+0x28`):** satisfies Samsung boot header checks.
 - **First-boot One UI IMEI fix:** Samsung QRTR `IPC_SUB_IOCTL_SUBSYS_GET_RESTART` ported into `af_qrtr.c` so `ril`/`cbd` completes modem handshake on clean flashes.
-- **Linux 6.12 Multi-zRAM + Writeback:** stages the matched in-tree GKI 6.12 `zsmalloc.ko` + `zram.ko` (`CONFIG_ZRAM_MULTI_COMP=y`, `CONFIG_ZRAM_WRITEBACK=y`, `CONFIG_ZRAM_ANDROID_IOCTL=y`) instead of the legacy `qcom-soc` copy.
+- **Linux 6.18 Auto Multi-zRAM + Writeback:** stages the matched in-tree GKI 6.18 `zsmalloc.ko` + `zram.ko` (`CONFIG_ZRAM_MULTI_COMP=y`, `CONFIG_ZRAM_WRITEBACK=y`, `CONFIG_ZRAM_ANDROID_IOCTL=y`) instead of the legacy `qcom-soc` copy.
 
 ---
 
