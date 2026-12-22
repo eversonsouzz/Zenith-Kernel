@@ -12,7 +12,7 @@
 #include <linux/string.h>
 /*
  * Strict android16-6.12 GKI KMI: filp_open(), kernel_read(), and kernel_write() are
- * trimmed from abi.stg, while kern_path/kern_path_create/vfs_create/vfs_truncate/
+ * trimmed from abi.stg, while kern_path/start_creating_path/vfs_create/vfs_truncate/
  * dentry_open/vfs_iter_read/vfs_iter_write/iov_iter_kvec/filp_close are exported KMI.
  */
 typedef int mm_segment_t;
@@ -38,7 +38,7 @@ static inline struct file *a73_kmi_filp_open(const char *path, int flags, umode_
 		struct path parent;
 		struct dentry *dentry;
 
-		dentry = kern_path_create(AT_FDCWD, path, &parent, 0);
+		dentry = start_creating_path(AT_FDCWD, path, &parent, 0);
 		if (IS_ERR(dentry))
 			return ERR_CAST(dentry);
 		err = vfs_create(mnt_idmap(parent.mnt), d_inode(parent.dentry),
@@ -51,7 +51,7 @@ static inline struct file *a73_kmi_filp_open(const char *path, int flags, umode_
 		} else {
 			f = ERR_PTR(err);
 		}
-		done_path_create(&parent, dentry);
+		end_creating_path(&parent, dentry);
 		return f;
 	}
 	return ERR_PTR(err);
