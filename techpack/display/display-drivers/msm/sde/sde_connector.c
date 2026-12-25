@@ -8,6 +8,7 @@
 #include "msm_drv.h"
 #include "sde_dbg.h"
 #include <linux/vmalloc.h>
+#include <linux/moduleparam.h>
 #include "sde_kms.h"
 #include "sde_connector.h"
 #include "sde_encoder.h"
@@ -1104,6 +1105,85 @@ static void _sde_connector_finger_mask_wd_fn(struct work_struct *work)
 	_sde_connector_finger_mask_force_off(vdd, true, "mask_brightness request timed out");
 }
 static DECLARE_DELAYED_WORK(ichthys_mask_wd, _sde_connector_finger_mask_wd_fn);
+
+static bool touch_fod_hbm = true;
+module_param(touch_fod_hbm, bool, 0644);
+MODULE_PARM_DESC(touch_fod_hbm, "Hold optical FOD HBM while touch fod_enable is active (One UI 8.5+)");
+
+#define TOUCH_FOD_ENABLE_DELAY_MS	550
+static bool touch_fod_enabled;
+static unsigned long touch_fod_ready_jiffies;
+static struct sde_connector *touch_fod_conn;
+
+static bool _sde_connector_touch_fod_in_doze(void)
+{
+	struct sde_connector *c_conn = READ_ONCE(touch_fod_conn);
+	int lp;
+
+	if (!c_conn)
+		return false;
+
+	lp = READ_ONCE(c_conn->lp_mode);
+	return lp == SDE_MODE_DPMS_LP1 || lp == SDE_MODE_DPMS_LP2 ||
+		lp == SDE_MODE_DPMS_OFF;
+}
+
+static bool _sde_connector_touch_fod_want(struct samsung_display_driver_data *vdd)
+{
+	return READ_ONCE(touch_fod_hbm) &&
+		READ_ONCE(touch_fod_enabled) &&
+		READ_ONCE(vdd->display_on) &&
+		!ss_is_panel_lpm_ongoing(vdd) &&
+		!_sde_connector_touch_fod_in_doze() &&
+		time_after_eq(jiffies, READ_ONCE(touch_fod_ready_jiffies));
+}
+
+static void _sde_connector_touch_fod_work_fn(struct work_struct *work)
+{
+	struct samsung_display_driver_data *vdd = READ_ONCE(ichthys_mask_wd_vdd);
+
+	if (!vdd || !vdd->support_optical_fingerprint)
+		return;
+
+	if (!READ_ONCE(touch_fod_hbm) || !READ_ONCE(touch_fod_enabled)) {
+		_sde_connector_finger_mask_force_off(vdd, false, "touch fod_enable off");
+		return;
+	}
+
+	if (!_sde_connector_touch_fod_want(vdd))
+		return;
+
+	mutex_lock(&vdd->vrr.vrr_lock);
+	if (_sde_connector_touch_fod_want(vdd) && !vdd->finger_mask) {
+		vdd->br_info.common_br.finger_mask_bl_level = ICHTHYS_FINGER_MASK_DEFAULT_LEVEL;
+		SDE_INFO("[FINGER_MASK] touch fod_enable -> mask 1\n");
+		vdd->finger_mask_updated = true;
+		vdd->finger_mask = 1;
+		ss_send_hbm_fingermask_image_tx(vdd, 1);
+		vdd->finger_mask_updated = false;
+		WRITE_ONCE(ichthys_mask_by_sysfs, false);
+	}
+	mutex_unlock(&vdd->vrr.vrr_lock);
+}
+static DECLARE_DELAYED_WORK(touch_fod_hbm_work, _sde_connector_touch_fod_work_fn);
+
+void sde_connector_touch_fod_notify(bool enabled)
+{
+	struct samsung_display_driver_data *vdd = READ_ONCE(ichthys_mask_wd_vdd);
+	bool was_enabled = READ_ONCE(touch_fod_enabled);
+
+	if (enabled && !was_enabled)
+		WRITE_ONCE(touch_fod_ready_jiffies, jiffies + msecs_to_jiffies(TOUCH_FOD_ENABLE_DELAY_MS));
+	WRITE_ONCE(touch_fod_enabled, enabled);
+	if (!READ_ONCE(touch_fod_hbm))
+		return;
+	if (!vdd || !vdd->support_optical_fingerprint)
+		return;
+
+	mod_delayed_work(system_wq, &touch_fod_hbm_work,
+		msecs_to_jiffies(enabled ? TOUCH_FOD_ENABLE_DELAY_MS + 10 : 20));
+}
+EXPORT_SYMBOL_GPL(sde_connector_touch_fod_notify);
 #endif
 
 int sde_connector_pre_kickoff(struct drm_connector *connector)
@@ -1162,6 +1242,10 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 		/* SAMSUNG_FINGERPRINT */
 		vdd = display->panel->panel_private;
 		if (vdd->support_optical_fingerprint) {
+			if (unlikely(!READ_ONCE(ichthys_mask_wd_vdd)))
+				WRITE_ONCE(ichthys_mask_wd_vdd, vdd);
+			if (unlikely(!READ_ONCE(touch_fod_conn)))
+				WRITE_ONCE(touch_fod_conn, c_conn);
 			finger_mask_state = sde_connector_get_property(c_conn->base.state,
 					CONNECTOR_PROP_FINGERPRINT_MASK);
 			/* To prevent race condition between Finger Mask Commit & VRR Commit
@@ -1207,7 +1291,8 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 			 * so neither source cancels a mask the other one holds, and the
 			 * mask cannot stay on once both are gone.
 			 */
-			fod = _sde_connector_fod_layer_active(connector);
+			fod = _sde_connector_fod_layer_active(connector) ||
+				_sde_connector_touch_fod_want(vdd);
 			fod_edge = fod != c_conn->ichthys_fod_layer;
 			prop_edge = finger_mask_state != c_conn->ichthys_finger_mask_prop;
 			c_conn->ichthys_fod_layer = fod;

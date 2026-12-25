@@ -3313,6 +3313,17 @@ static void low_sensitivity_mode_enable(void *device_data)
 	sec_cmd_set_cmd_exit(sec);
 }
 
+extern void sde_connector_touch_fod_notify(bool enabled) __weak;
+static void (*p_sde_connector_touch_fod_notify)(bool enabled) = sde_connector_touch_fod_notify;
+
+static void synaptics_notify_fod_hbm(bool enabled)
+{
+	void (*fn)(bool enabled) = READ_ONCE(p_sde_connector_touch_fod_notify);
+
+	if (fn)
+		fn(enabled);
+}
+
 static void fod_enable(void *device_data)
 {
 	struct sec_cmd_data *sec = (struct sec_cmd_data *)device_data;
@@ -3339,6 +3350,8 @@ static void fod_enable(void *device_data)
 		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_PRESS;
 	else
 		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_PRESS;
+
+	synaptics_notify_fod_hbm(!!sec->cmd_param[0]);
 
 	ts->plat_data->fod_data.press_prop = (sec->cmd_param[1] & 0x01) | ((sec->cmd_param[2] & 0x01) << 1);
 
