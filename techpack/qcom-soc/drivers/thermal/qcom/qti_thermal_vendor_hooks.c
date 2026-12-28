@@ -44,23 +44,14 @@ static void qti_thermal_pm_notify(void *unused,
 
 static int __init qcom_thermal_vendor_hook_driver_init(void)
 {
-	int ret;
-
 	register_pm_notifier(&qti_thermal_pm_nb);
-
-	ret = register_trace_android_vh_thermal_pm_notify_suspend(
-			qti_thermal_pm_notify, NULL);
-	if (ret)
-		pr_err("Failed to register thermal_pm_notify hook, err:%d\n",
-			ret);
-
+	(void)qti_thermal_pm_notify;
+	/* android_vh_thermal_pm_notify_suspend is absent in android17-6.18 KMI 5 (6.18.32) */
 	return 0;
 }
 
 static void __exit qcom_thermal_vendor_hook_driver_exit(void)
 {
-	unregister_trace_android_vh_thermal_pm_notify_suspend(
-			qti_thermal_pm_notify, NULL);
 	unregister_pm_notifier(&qti_thermal_pm_nb);
 }
 
