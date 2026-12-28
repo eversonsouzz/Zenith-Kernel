@@ -43,8 +43,8 @@ SOC_SRC=$TOP/techpack/qcom-soc
 SOC_STG=$OUT/soc-repo-staging
 TP=$TOP/techpack
 
-CLANG=${CLANG:-${ANDROID_TREE:-$HOME/android}/prebuilts/clang/host/linux-x86/clang-r596125/bin}
-RUSTBIN=${RUSTBIN:-${ANDROID_TREE:-$HOME/android}/prebuilts/rust-toolchain/linux-x86/1.91.1.p4/bin}
+CLANG=${CLANG:-${ANDROID_TREE:-$HOME/android}/prebuilts/clang/host/linux-x86/clang-r584948c/bin}
+RUSTBIN=${RUSTBIN:-${ANDROID_TREE:-$HOME/android}/prebuilts/rust-toolchain/linux-x86/1.91.1.p3/bin}
 BINDGEN=${BINDGEN:-${ANDROID_TREE:-$HOME/android}/prebuilts/clang-tools/linux-x86/bin/bindgen}
 export LIBCLANG_PATH="${LIBCLANG_PATH:-${ANDROID_TREE:-$HOME/android}/prebuilts/clang/host/linux-x86/clang-r584948c/lib}"
 export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Zenith}"
@@ -527,9 +527,12 @@ step_oneui() {
 	rm -rf "$MODS/oneui" && mkdir -p "$MODS/oneui"
 	build_ou_dir "$ou/cpufreq_limit" "$SOC_SYM $sc_sym"
 	local cpu_sym="$ou/cpufreq_limit/Module.symvers"
-	for d in argos input_booster freecess blk_sec_stats ufs_sec sd_ioerror mm_boost lpm vrr_state sdp sdfat-alias hid_samsung; do
+	for d in argos input_booster freecess blk_sec_stats ufs_sec sd_ioerror mm_boost lpm vrr_state sdp sdfat-alias; do
 		build_ou_dir "$ou/$d" "$SOC_SYM $sc_sym $cpu_sym $OUT/lcd.symvers"
 	done
+	if grep -q '"__hid_register_driver"' "$TOP/gki/aarch64/abi.stg"; then
+		build_ou_dir "$ou/hid_samsung" "$SOC_SYM $sc_sym $cpu_sym $OUT/lcd.symvers"
+	fi
 
 	local nt="$OUT/tmp-ntfs3"
 	rm -rf "$nt" && mkdir -p "$nt/lib"

@@ -429,10 +429,9 @@ static void pgtable_free_child(struct pkvm_pgtable_visit_ctx *ctx)
 			BUG_ON(pgt_ops->pte_present(child) ||
 			       pgt_ops->pte_present(child + pgt_ops->pte_size(ctx->level)));
 		} else {
-			unsigned long size = pgt_ops->level_to_size(ctx->level);
-
 			/* Flush TLB before release the child table page */
-			pgt_ops->flush_tlb(ctx->pgt, ALIGN_DOWN(ctx->addr, size), size);
+			pgt_ops->flush_tlb(ctx->pgt, ctx->addr,
+					   pgt_ops->level_to_size(ctx->level));
 			mm_ops->put_page(child);
 		}
 		mm_ops->put_page(ptep);
@@ -501,17 +500,28 @@ static int free_walker(struct pkvm_pgtable_visit_ctx *ctx, unsigned long walk_fl
 }
 
 struct pgt_lookup_data {
-	u64 pte;
+	unsigned long vaddr;
+	unsigned long phys;
+	u64 prot;
 	int level;
 };
 
 static int lookup_walker(struct pkvm_pgtable_visit_ctx *ctx, unsigned long walk_flags,
 			 void *const arg)
 {
+	const struct pkvm_pgtable_ops *pgt_ops = ctx->pgt->pgt_ops;
+	u64 pte = pgt_ops->pte_get(ctx->ptep);
 	struct pgt_lookup_data *data = arg;
+	int level = ctx->level;
 
-	data->pte = ctx->pgt->pgt_ops->pte_get(ctx->ptep);
-	data->level = ctx->level;
+	data->level = level;
+
+	if (pgt_ops->pte_present(&pte)) {
+		unsigned long offset = data->vaddr & ~pgt_ops->level_to_mask(level);
+
+		data->phys = pgt_ops->pte_to_phys(&pte) + offset;
+		data->prot = pgt_ops->pte_to_prot(&pte);
+	}
 
 	return PGTABLE_WALK_DONE;
 }
@@ -889,42 +899,42 @@ int pkvm_pgtable_set_owner(struct pkvm_pgtable *pgt, unsigned long vaddr,
  *			   in a page table.
  * @pgt:	The page table to lookup.
  * @vaddr:	The virtual address of the lookup mapping.
- * @pte:	To return raw value of the leaf entry.
+ * @phys:	To return the physical address bits in the present leaf entry.
+ * @prot:	To return the property bits in the present leaf entry.
  * @level:	To return page table level of the leaf entry.
  *
  * @vaddr is aligned down to the PAGE_SIZE, and the lookup size is PAGE_SIZE.
  *
- * The page table is walked based on @vaddr to look up for the leaf entry.
- * Regardless of whether the leaf entry is present or non-present, the entry
- * value is returned via @pte and the entry level in the page table is returned
- * via @level.
- *
- * Return: 0 on success, negative value on failure.
+ * The page table is walked based on @vaddr to look up for the leaf entry. If
+ * the leaf entry is present, will return physical address + the offset within
+ * a page via @phys, property bits via @prot and the present leaf entry level
+ * via @level. If the leaf entry is non-present, will return INVALID_PAGE via
+ * @phys, 0 via @prot and the non-present leaf entry level via @level. So @level
+ * always contains a valid number, regardless the leaf entry is present or not.
  */
-int pkvm_pgtable_lookup(struct pkvm_pgtable *pgt, unsigned long vaddr,
-			u64 *pte, int *level)
+void pkvm_pgtable_lookup(struct pkvm_pgtable *pgt, unsigned long vaddr,
+			 unsigned long *phys, u64 *prot, int *level)
 {
-	struct pgt_lookup_data data;
+	struct pgt_lookup_data data = {
+		.vaddr = vaddr,
+		.phys = INVALID_PAGE,
+		.prot = 0,
+		.level = pgt->cap.level,
+	};
 	struct pkvm_pgtable_walker walker = {
 		.cb = lookup_walker,
 		.arg = &data,
 		.walk_flags = PKVM_PGTABLE_WALK_LEAF,
 	};
-	int ret;
 
-	ret = pkvm_pgtable_walk(pgt, ALIGN_DOWN(vaddr, PAGE_SIZE), PAGE_SIZE,
-				&walker);
-	if (ret != PGTABLE_WALK_DONE) {
-		BUG_ON(!ret);
-		return ret;
-	}
+	pkvm_pgtable_walk(pgt, vaddr, PAGE_SIZE, &walker);
 
-	if (pte)
-		*pte = data.pte;
+	if (phys)
+		*phys = data.phys;
+	if (prot)
+		*prot = data.prot;
 	if (level)
 		*level = data.level;
-
-	return 0;
 }
 
 /*
@@ -966,12 +976,9 @@ void pkvm_pgtable_lookup_range(struct pkvm_pgtable *pgt,
 		.arg = &data,
 		.walk_flags = PKVM_PGTABLE_WALK_LEAF,
 	};
-	int ret;
 
 	BUG_ON(!VALID_PAGE(vaddr));
-
-	ret = pkvm_pgtable_walk(pgt, vaddr, size, &walker);
-	BUG_ON(ret && ret != PGTABLE_WALK_DONE);
+	pkvm_pgtable_walk(pgt, vaddr, size, &walker);
 
 	if (range_vaddr)
 		*range_vaddr = data.start;

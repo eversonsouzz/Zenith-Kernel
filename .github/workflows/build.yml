@@ -150,45 +150,38 @@ jobs:
           rustup target list --installed | grep -qx aarch64-unknown-linux-musl || \
             rustup target add aarch64-unknown-linux-musl
 
-      - name: Cache AOSP Clang r596125, Rust 1.91.1.p4, bindgen, and pahole v1.29
-        uses: actions/cache@v4
+      - name: Restore AOSP Clang r584948c, Rust 1.91.1.p3, bindgen, and pahole v1.29 cache
+        id: c_tools
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/android-tools
-          key: aurora618-tools-v1-r596125-r584948c-rust1911p4-pahole129
+          key: aurora618-tools-v2-r584948c-rust1911p3-pahole129
 
-      - name: Fetch AOSP Clang r596125, Rust 1.91.1.p4, bindgen (main-kernel-2026), and build pahole v1.29
+      - name: Fetch AOSP Clang r584948c, Rust 1.91.1.p3, bindgen (main-kernel-2026), and build pahole v1.29
         run: |
           set -euo pipefail
-          CLANG_DIR="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r596125"
-          LIBCLANG_DIR="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r584948c/lib"
-          RUST_DIR="$ANDROID_TREE/prebuilts/rust-toolchain/linux-x86/1.91.1.p4"
+          CLANG_DIR="$ANDROID_TREE/prebuilts/clang/host/linux-x86/clang-r584948c"
+          LIBCLANG_DIR="$CLANG_DIR/lib"
+          RUST_DIR="$ANDROID_TREE/prebuilts/rust-toolchain/linux-x86/1.91.1.p3"
           CTOOLS_DIR="$ANDROID_TREE/prebuilts/clang-tools/linux-x86"
           HOST_PREFIX="$ANDROID_TREE/host"
-          mkdir -p "$CLANG_DIR" "$LIBCLANG_DIR" "$RUST_DIR" "$CTOOLS_DIR/bin" "$HOST_PREFIX"
+          mkdir -p "$CLANG_DIR" "$RUST_DIR" "$CTOOLS_DIR/bin" "$HOST_PREFIX"
 
           if [ ! -x "$CLANG_DIR/bin/clang" ]; then
             curl -fL --retry 3 --retry-delay 5 \
-              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main-kernel-2026/clang-r596125.tar.gz" \
-              -o /tmp/clang-r596125.tar.gz
-            tar -xzf /tmp/clang-r596125.tar.gz -C "$CLANG_DIR"
-            rm -f /tmp/clang-r596125.tar.gz
+              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main-kernel-2026/clang-r584948c.tar.gz" \
+              -o /tmp/clang-r584948c.tar.gz
+            tar -xzf /tmp/clang-r584948c.tar.gz -C "$CLANG_DIR"
+            rm -f /tmp/clang-r584948c.tar.gz
           fi
           "$CLANG_DIR/bin/clang" --version
 
-          if [ ! -f "$LIBCLANG_DIR/libclang.so" ]; then
-            curl -fL --retry 3 --retry-delay 5 \
-              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main-kernel-2026/clang-r584948c/lib.tar.gz" \
-              -o /tmp/libclang-r584948c.tar.gz
-            tar -xzf /tmp/libclang-r584948c.tar.gz -C "$LIBCLANG_DIR"
-            rm -f /tmp/libclang-r584948c.tar.gz
-          fi
-
           if [ ! -x "$RUST_DIR/bin/rustc" ]; then
             curl -fL --retry 3 --retry-delay 5 \
-              "https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86/+archive/refs/heads/main-kernel-2026/1.91.1.p4.tar.gz" \
-              -o /tmp/rust-1.91.1.p4.tar.gz
-            tar -xzf /tmp/rust-1.91.1.p4.tar.gz -C "$RUST_DIR"
-            rm -f /tmp/rust-1.91.1.p4.tar.gz
+              "https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86/+archive/refs/heads/main-kernel-2026/1.91.1.p3.tar.gz" \
+              -o /tmp/rust-1.91.1.p3.tar.gz
+            tar -xzf /tmp/rust-1.91.1.p3.tar.gz -C "$RUST_DIR"
+            rm -f /tmp/rust-1.91.1.p3.tar.gz
           fi
           "$RUST_DIR/bin/rustc" --version
 
@@ -221,6 +214,13 @@ jobs:
 
           echo "$HOST_PREFIX/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$HOST_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+      - name: Save AOSP Clang r584948c, Rust 1.91.1.p3, bindgen, and pahole v1.29 cache
+        if: ${{ steps.c_tools.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/android-tools
+          key: aurora618-tools-v2-r584948c-rust1911p3-pahole129
 
       # ---------------- Restore all caches ----------------
       - name: Restore GKI + SDK cache
@@ -528,7 +528,7 @@ jobs:
           {
             echo "## Zenith Kernel 6.18 — \`${FLAVOR}\` (\`${BUILD_NAME}\`)"
             echo ""
-            echo "> Unified **100% strict \`android17-6.18\` GKI KMI 6** build (Linux 6.18.39 — audited against \`gki/aarch64/abi.stg\`)."
+            echo "> Unified **100% strict \`android17-6.18\` GKI KMI 5** build (Linux 6.18.32 — audited against \`gki/aarch64/abi.stg\`, native official KernelSU LKM compatible)."
             echo ""
             if [ -n "$LINK" ]; then
               echo "### [Direct download on Gofile (ready-to-flash TWRP ZIP)](${LINK})"
@@ -562,20 +562,20 @@ jobs:
           esac
 
           NOTES=$(printf '%s\n' \
-            "## Zenith Kernel ${TAG} — Linux 6.18.39 for Samsung Galaxy A73 5G (\`a73xq\` / SM-A736B)" \
+            "## Zenith Kernel ${TAG} — Linux 6.18.32 for Samsung Galaxy A73 5G (\`a73xq\` / SM-A736B)" \
             "" \
             "The **Linux 6.18 (\`android17-6.18\`)** evolution of Aurora Kernel. Flash directly in **TWRP** (\`boot.img\`, \`vendor_boot.img\`, \`dtbo.img\`)." \
             "" \
             "### Available Builds" \
-            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 6, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 6, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **KernelSU LKM** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **KernelSU LKM** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM")
+            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM")
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --target oneui \
-              --title "Zenith Kernel ${TAG} (Linux 6.18.39 — Galaxy A73 5G)" \
+              --title "Zenith Kernel ${TAG} (Linux 6.18.32 — Galaxy A73 5G)" \
               --notes "$NOTES" \
               --latest || true
           fi
