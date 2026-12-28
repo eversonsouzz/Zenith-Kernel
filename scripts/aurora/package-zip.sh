@@ -279,7 +279,7 @@ echo "  dtbo.raw: $(stat -c %s "$K/dtbo.raw") bytes"
 VER_NUM="${NAME#zenith-v}"
 VER_NUM="${VER_NUM#aurora-v}"
 cat > "$K/vendor-cmdline.txt" <<EOF
-android_arch_task_struct_size=512 sched_proxy_exec=0 fw_devlink.sync_state=timeout deferred_probe_timeout=30 console=null androidboot.hardware=qcom androidboot.memcg=1 androidboot.usbcontroller=a600000.dwc3 loop.max_part=7 firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image iptable_raw.raw_before_defrag=1 ip6table_raw.raw_before_defrag=1 printk.devkmsg=on log_buf_len=1M clk_ignore_unused pd_ignore_unused regulator_ignore_unused androidboot.a73xq.k612vb=1 androidboot.a73xq.k612phase=8 androidboot.zenith.version=${VER_NUM} androidboot.zenith.flavor=${FLAVOR} androidboot.first_stage_console=2
+android_arch_task_struct_size=512 sched_proxy_exec=0 fw_devlink.sync_state=timeout deferred_probe_timeout=30 console=null androidboot.hardware=qcom androidboot.memcg=1 androidboot.usbcontroller=a600000.dwc3 loop.max_part=7 firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image iptable_raw.raw_before_defrag=1 ip6table_raw.raw_before_defrag=1 printk.devkmsg=on log_buf_len=1M clk_ignore_unused pd_ignore_unused regulator_ignore_unused androidboot.a73xq.k612vb=1 androidboot.a52sxq.k612vb=1 androidboot.a73xq.k612phase=8 androidboot.zenith.version=${VER_NUM} androidboot.zenith.flavor=${FLAVOR} androidboot.first_stage_console=2
 EOF
 
 # ---------------------------------------------------------------- 5. First-stage modules ramdisk fragment
