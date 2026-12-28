@@ -6327,9 +6327,8 @@ static int msm_dai_q6_dai_mi2s_probe(struct snd_soc_dai *dai)
 				snd_ctl_new1(ctrl,
 				&mi2s_dai_data->mi2s_dai.mi2s_dai_data));
 		if (rc < 0) {
-			if (kcontrol)
-				snd_ctl_remove(dai->component->card->snd_card,
-						kcontrol);
+			/* KMI 5 (6.18.32): snd_ctl_remove trimmed; card teardown frees controls */
+			(void)kcontrol;
 			dev_err(dai->dev, "%s: err add MI2S fmt ctl DAI = %s\n",
 				__func__, dai->name);
 		}
@@ -11144,9 +11143,8 @@ static int msm_dai_q6_dai_tdm_probe(struct snd_soc_dai *dai)
 		rc = snd_ctl_add(dai->component->card->snd_card,
 				 header_type_kcontrol);
 		if (rc < 0) {
-			if (data_format_kcontrol)
-				snd_ctl_remove(dai->component->card->snd_card,
-					data_format_kcontrol);
+			/* KMI 5 (6.18.32): snd_ctl_remove trimmed; card teardown frees controls */
+			(void)data_format_kcontrol;
 			dev_err(dai->dev, "%s: err add header type ctrl DAI = %s\n",
 				__func__, dai->name);
 			goto rtn;
@@ -11159,12 +11157,8 @@ static int msm_dai_q6_dai_tdm_probe(struct snd_soc_dai *dai)
 		rc = snd_ctl_add(dai->component->card->snd_card,
 				 header_kcontrol);
 		if (rc < 0) {
-			if (header_type_kcontrol)
-				snd_ctl_remove(dai->component->card->snd_card,
-					header_type_kcontrol);
-			if (data_format_kcontrol)
-				snd_ctl_remove(dai->component->card->snd_card,
-					data_format_kcontrol);
+			(void)header_type_kcontrol;
+			(void)data_format_kcontrol;
 			dev_err(dai->dev, "%s: err add header ctrl DAI = %s\n",
 				__func__, dai->name);
 			goto rtn;

@@ -83,11 +83,14 @@ REL_TAG="${NAME#zenith-}"
 REL_TAG="${REL_TAG#aurora-}"
 REL_TAG="${REL_TAG%-ksu}"
 BASE_VER="${REL_TAG%-kmi*}"
-# Look like a stock GKI phone kernel (6.18.x-android17-Zenith-vX.Y-g<hash>-4k): no
-# KMI number or flavor/ROM name in Settings -> About phone -> Kernel version.
-UTS_REL="${KVER}-android17-Zenith-${BASE_VER}-g${GIT_REV}-4k"
-UTS_VER="#1 SMP PREEMPT $(LC_ALL=C date -u '+%a %b %d %H:%M:%S UTC %Y')"
-echo "== kernel release: $KREL -> stamped uname -r: $UTS_REL"
+KMI_GEN=$(sed -n 's/^KMI_GENERATION=\([0-9][0-9]*\).*/\1/p' "$TOP/bazel/constants.scl" "$TOP/build.config.constants" 2>/dev/null | head -n 1)
+KMI_GEN=${KMI_GEN:-5}
+BUILD_NUM=${BUILD_NUM:-${GITHUB_RUN_NUMBER:-1}}
+# Stock GKI style with KMI generation and dynamic CI build number
+# (e.g. 6.18.32-android17-5-Zenith-v1.0-g<hash>-4k, #34 SMP PREEMPT ...).
+UTS_REL="${KVER}-android17-${KMI_GEN}-Zenith-${BASE_VER}-g${GIT_REV}-4k"
+UTS_VER="#${BUILD_NUM} SMP PREEMPT $(LC_ALL=C date -u '+%a %b %d %H:%M:%S UTC %Y')"
+echo "== kernel release: $KREL -> stamped uname -r: $UTS_REL ($UTS_VER)"
 
 # Stamp init_uts_ns.name.{release,version} in the staged Image so uname -r,
 # /proc/version, Settings -> About Phone, and KernelSU Manager display the exact
@@ -446,7 +449,8 @@ EXTRA_STAGES = [
     ("oot", "freecess.ko"), ("oot", "blk_sec_stats.ko"), ("oot", "ufs_sec_sysfs.ko"),
     ("oot", "a52sxq_sd_ioerror.ko"), ("oot", "a52sxq_mm_boost.ko"), ("oot", "a52sxq_lpm_nodes.ko"),
     ("oot", "a52sxq_vrr_state.ko"), ("oot", "sdp_dek.ko"), ("oot", "exfat_aurora.ko"), ("oot", "sdfat.ko"),
-    ("oot", "hid-samsung.ko"), ("oot", "ntfs3.ko"),
+    *( [("oot", "hid-samsung.ko")] if os.path.isfile(os.path.join(mods, "oneui", "hid-samsung.ko")) else [] ),
+    ("oot", "ntfs3.ko"),
     ("dist", "camcc-sc7280.ko"), ("oot", "camera.ko"),
     ("oot", "fingerprint_sysfs.ko"), ("oot", "fingerprint.ko"),
     ("dist", "cqhci.ko"), ("dist", "sdhci-msm.ko"),
