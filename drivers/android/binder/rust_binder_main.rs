@@ -20,7 +20,6 @@ use kernel::{
     prelude::*,
     seq_file::SeqFile,
     seq_print,
-    sync::atomic::{ordering::Relaxed, Atomic},
     sync::poll::PollTable,
     sync::Arc,
     task::Pid,
@@ -31,7 +30,10 @@ use kernel::{
 
 use crate::{context::Context, page_range::Shrinker, process::Process, thread::Thread};
 
-use core::ptr::NonNull;
+use core::{
+    ptr::NonNull,
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 mod allocation;
 mod context;
@@ -110,10 +112,10 @@ const RUST_BINDER_LAYOUT: rust_binder_layout = rust_binder_layout {
 };
 
 fn next_debug_id() -> usize {
-    static NEXT_DEBUG_ID: Atomic<usize> = Atomic::new(0);
+    static NEXT_DEBUG_ID: AtomicUsize = AtomicUsize::new(0);
 
     loop {
-        let id = NEXT_DEBUG_ID.fetch_add(1, Relaxed);
+        let id = NEXT_DEBUG_ID.fetch_add(1, Ordering::Relaxed);
         if id != 0 {
             return id;
         }
@@ -247,7 +249,7 @@ impl<T: ListArcSafe> DTRWrap<T> {
 
 struct DeliverCode {
     code: u32,
-    skip: Atomic<bool>,
+    skip: AtomicBool,
     pid: i32,
 }
 
@@ -259,7 +261,7 @@ impl DeliverCode {
     fn new(code: u32, pid: i32) -> Self {
         Self {
             code,
-            skip: Atomic::new(false),
+            skip: AtomicBool::new(false),
             pid,
         }
     }
@@ -269,7 +271,7 @@ impl DeliverCode {
     /// This is used instead of removing it from the work list, since `LinkedList::remove` is
     /// unsafe, whereas this method is not.
     fn skip(&self) {
-        self.skip.store(true, Relaxed);
+        self.skip.store(true, Ordering::Relaxed);
     }
 }
 
@@ -279,14 +281,14 @@ impl DeliverToRead for DeliverCode {
         _thread: &Thread,
         writer: &mut BinderReturnWriter<'_>,
     ) -> Result<bool> {
-        if !self.skip.load(Relaxed) {
+        if !self.skip.load(Ordering::Relaxed) {
             writer.write_code(self.code)?;
         }
         Ok(true)
     }
 
     fn cancel(self: DArc<Self>) {
-        if !self.skip.load(Relaxed) {
+        if !self.skip.load(Ordering::Relaxed) {
             binder_debug!(
                 pid = self.pid,
                 DeadTransaction,
@@ -301,7 +303,7 @@ impl DeliverToRead for DeliverCode {
 
     fn debug_print(&self, m: &SeqFile, prefix: &str, _tprefix: &str, _hashed: bool) -> Result {
         seq_print!(m, "{}", prefix);
-        if self.skip.load(Relaxed) {
+        if self.skip.load(Ordering::Relaxed) {
             seq_print!(m, "(skipped) ");
         }
         if self.code == defs::BR_TRANSACTION_COMPLETE {

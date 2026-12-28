@@ -1,39 +1,37 @@
 # Zenith Kernel — Linux 6.18 for Samsung Galaxy A73 5G (`a73xq` / SM-A736B)
 
 [![Build](https://github.com/eversonsouzz/Zenith-Kernel/actions/workflows/build.yml/badge.svg)](https://github.com/eversonsouzz/Zenith-Kernel/actions/workflows/build.yml)
-[![Linux](https://img.shields.io/badge/Linux-6.18.39%20GKI-informational.svg)](Makefile)
-[![ACK](https://img.shields.io/badge/ACK-android17--6.18%20(KMI%206)-success.svg)](gki/aarch64/abi.stg)
+[![Linux](https://img.shields.io/badge/Linux-6.18.32%20GKI-informational.svg)](Makefile)
+[![ACK](https://img.shields.io/badge/ACK-android17--6.18%20(KMI%205)-success.svg)](gki/aarch64/abi.stg)
 [![SoC](https://img.shields.io/badge/SoC-SM7325%20%2F%20QCM6490-orange.svg)](arch/arm64/boot/dts/vendor)
 [![Device](https://img.shields.io/badge/Device-Galaxy%20A73%205G%20(a73xq)-blueviolet.svg)](arch/arm64/boot/dts/samsung/a73xq)
 [![License: GPL-2.0-only](https://img.shields.io/badge/License-GPL--2.0--only-blue.svg)](COPYING)
 
 [Branches](#branches) · [Guides](#guides--documentation) · [Hardware Support](#hardware-support) · [Kernel Configuration](#kernel-configuration) · [Repository Layout](#repository-layout) · [Building](#building) · [CI & Artifacts](#ci--artifacts) · [Credits](#credits)
 
-Clean, standalone **Linux 6.18.39 (Google ACK `android17-6.18-2026-12_r4` GKI, KMI 6)** kernel source tree for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq`, Snapdragon 778G / `SM7325`)** — the next-generation evolution of Aurora Kernel, porting Qualcomm's QCM6490/SM7325 (`yupik`) SoC stack and all 283 Galaxy A73 5G hardware & One UI modules to **Android 17 / Linux 6.18**.
+Clean, standalone **Linux 6.18.32 (Google ACK `android17-6.18-2026-09_r23` GKI, KMI 5)** kernel source tree for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq`, Snapdragon 778G / `SM7325`)** — the next-generation evolution of Aurora Kernel, porting Qualcomm's QCM6490/SM7325 (`yupik`) SoC stack and all Galaxy A73 5G hardware & One UI modules to **Android 17 / Linux 6.18**, with **100% native official KernelSU `v3.3.2` LKM compatibility**.
 
 > [!NOTE]
-> **Strict Android 17 (`android17-6.18` KMI 6) GKI Compatibility**
+> **Strict Android 17 (`android17-6.18` KMI 5) GKI & Native Official KernelSU LKM Compatibility**
 >
-> Zenith Kernel keeps every packaged vendor module (`vendor_boot.img`, 283 `.ko` modules) **100% compliant with Google's official `android17-6.18` KMI symbol surface** ([`gki/aarch64/abi.stg`](gki/aarch64/abi.stg), `10,030/10,030` CRCs matched, `module_layout=0xee9c6aa0`).
+> Zenith Kernel keeps every packaged vendor module (`vendor_boot.img`) **100% compliant with Google's official `android17-6.18` KMI 5 symbol surface** ([`gki/aarch64/abi.stg`](gki/aarch64/abi.stg)).
 >
 > Key highlights built into Zenith Kernel:
-> - **100% Strict KMI Audited:** every CI build runs [`scripts/aurora/check-kmi.py`](scripts/aurora/check-kmi.py) on `out/gki/Module.symvers` and [`scripts/aurora/check-kmi-modules.py`](scripts/aurora/check-kmi-modules.py) across all **283 packaged `.ko` modules** in exact `modules.load` boot order (`0` non-KMI imports, `0` CRC mismatches).
+> - **100% Strict KMI Audited:** every CI build runs [`scripts/aurora/check-kmi.py`](scripts/aurora/check-kmi.py) on `out/gki/Module.symvers` and [`scripts/aurora/check-kmi-modules.py`](scripts/aurora/check-kmi-modules.py) across all packaged `.ko` modules in exact `modules.load` boot order (`0` non-KMI imports, `0` CRC mismatches).
+> - **Native Official KernelSU LKM (`v3.3.2`):** built directly on `android17-6.18` **KMI 5 (`6.18.32`)**, matching `tiann/KernelSU`'s official prebuilt `lkm-aarch64-android17-6.18_kernelsu.ko` (`struct task_struct` layout 100% identical) — works natively with KernelSU Manager APK patching with zero "custom" warning and zero out-of-tree KSU compilation.
 > - **Auto Multi-zRAM + Writeback in Kernel Space:** ships Zenith's patched `zram.ko` ([`mk-zram-aurora.py`](techpack/samsung/oneui/zram/mk-zram-aurora.py), `CONFIG_ZRAM_MULTI_COMP=y` + `CONFIG_ZRAM_WRITEBACK=y` + `CONFIG_ZRAM_ANDROID_IOCTL=y`) which automatically registers **`zstd` as `recomp_algorithm` (`priority=1`)** alongside primary **`lz4`** and runs background huge + 9-minute idle page recompression natively — zero root or userspace modules required.
 > - **Out-of-Tree KMI-Clean Filesystems & SoC Helpers:** ships **`exfat_aurora.ko`** (high-speed exFAT directory readahead + `blk_start_plug` with 6.18 VFS KMI shim), **`ntfs3.ko`**, **`sdfat.ko`** (6.18 `fs_context` alias), and KMI-clean **`msm_memshare.ko`**.
 > - **Bootargs Mirroring (`a52sxq_dsp_boot.ko`):** mirrors `/chosen/bootargs` `androidboot.*` parameters into `/firmware/android` during `first_stage_init` so Samsung's ~3.2 KiB ABL cmdline is preserved even on third-party GKI images with `COMMAND_LINE_SIZE=2048`.
-> - **Stock-Clean Kernel Version String:** reports `6.18.39-android17-Zenith-v1.0-g<hash>-4k` in *Settings → About phone → Software information*.
->
-> **Note on KernelSU LKM & Third-Party `android17-6.18` GKI Images:**
-> - Google bumped `android17-6.18` to **KMI generation 6** in `6.18.39` (+64 bytes in `struct task_struct`, moving `task_struct->pid` from `0x718` to `0x758`). Older prebuilt LKMs compiled against `6.18.32` (such as the bundled LKM inside `KernelSU v3.3.2` Manager APK) will panic if patched manually via the app; use the [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) branch, which compiles official **KernelSU `v3.3.2` (`32767`)** directly against Zenith's `6.18.39` KMI 6 headers and pre-patches `boot.img` automatically.
+> - **Stock-Style Kernel Version String:** reports `6.18.32-android17-5-Zenith-v1.0-g<hash>-4k` (`#<build> SMP PREEMPT ...`) in *Settings → About phone → Software information*.
 
 ## Branches
 
 | Branch | Target ROM | Packaging & Features | KMI Audit (`abi.stg`) | Status |
 | --- | --- | --- | --- | --- |
-| [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Auto Multi-zRAM (`lz4` + `zstd`) | **100% strict `android17-6.18` KMI 6** | **Verified booting & stable** on Galaxy A73 5G |
-| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official **KernelSU `v3.3.2` LKM** (compiled for `6.18.39` KMI 6) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — One UI + KMI 6 KSU LKM + GPU OC/UV |
-| [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + AOD DT2W fix + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — AOSP / LineageOS |
-| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official **KernelSU `v3.3.2` LKM** (`6.18.39` KMI 6) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 6** | **Active** — AOSP + KMI 6 KSU LKM + GPU OC/UV |
+| [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Auto Multi-zRAM (`lz4` + `zstd`) | **100% strict `android17-6.18` KMI 5** | **Verified booting & stable** on Galaxy A73 5G |
+| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — One UI + Official KSU LKM + GPU OC/UV |
+| [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + AOD DT2W fix + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP / LineageOS |
+| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP + Official KSU LKM + GPU OC/UV |
 
 ## Guides & Documentation
 
@@ -81,7 +79,7 @@ Zenith Kernel follows the Android 17 GKI 6.18 layout (base `gki_defconfig` + ven
 │   │   ├── vendor/              # Qualcomm SM7325 / yupik (QCM6490) base devicetree
 │   │   └── samsung/a73xq/       # All Galaxy A73 5G DTS/DTSI overlays
 │   └── configs/vendor/          # a73xq_gki.fragment + lahaina_perf.fragment
-├── drivers/, kernel/, mm/, net/, fs/, include/, ...   # Linux 6.18.39 ACK (android17-6.18-2026-12_r4, KMI 6)
+├── drivers/, kernel/, mm/, net/, fs/, include/, ...   # Linux 6.18.32 ACK (android17-6.18-2026-09_r23, KMI 5)
 ├── techpack/
 │   ├── qcom-soc/                # SM7325 SoC drivers ported to Linux 6.18
 │   ├── display/                 # MSM DRM + Samsung 4 A73 AMOLED panels + lcd + notifier
@@ -103,7 +101,7 @@ Zenith Kernel follows the Android 17 GKI 6.18 layout (base `gki_defconfig` + ven
 
 ## Building
 
-Requires AOSP Clang **`clang-r596125`** (LLVM 22.0.2) + `clang-r584948c/lib` (`LIBCLANG_PATH`), AOSP Rust **`1.91.1.p4`** (`main-kernel-2026`), **`bindgen 0.72.1`**, **`pahole >= 1.29`**, and standard kernel host tools (`dtc`, `fdtoverlay`, `lz4`, `cpio`, `python3`).
+Requires AOSP Clang **`clang-r584948c`**, AOSP Rust **`1.91.1.p3`** (`main-kernel-2026`), **`bindgen`**, **`pahole >= 1.29`**, and standard kernel host tools (`dtc`, `fdtoverlay`, `lz4`, `cpio`, `python3`).
 
 ```bash
 # Full build + flashable TWRP zip (One UI):

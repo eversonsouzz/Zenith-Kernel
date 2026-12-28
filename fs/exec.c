@@ -30,7 +30,6 @@
 #include <linux/mm.h>
 #include <linux/stat.h>
 #include <linux/fcntl.h>
-#include <linux/futex.h>
 #include <linux/swap.h>
 #include <linux/string.h>
 #include <linux/init.h>
@@ -81,14 +80,9 @@
 
 #include <trace/events/sched.h>
 #include <trace/hooks/sched.h>
-#include <trace/hooks/fs.h>
 
 /* For vma exec functions. */
 #include "../mm/internal.h"
-
-#include <linux/android_kabi.h>
-/* Keep KMI CRCs stable after adding the <linux/futex.h> include */
-ANDROID_KABI_DECLONLY(robust_list_head);
 
 static int bprm_creds_from_file(struct linux_binprm *bprm);
 
@@ -860,7 +854,6 @@ static int exec_mmap(struct mm_struct *mm)
 	/* Notify parent that we're no longer interested in the old VM */
 	tsk = current;
 	old_mm = current->mm;
-	/* Clean up futexes and release the mm */
 	exec_mm_release(tsk, old_mm);
 
 	ret = down_write_killable(&tsk->signal->exec_update_lock);
@@ -909,11 +902,9 @@ static int exec_mmap(struct mm_struct *mm)
 		setmax_mm_hiwater_rss(&tsk->signal->maxrss, old_mm);
 		mm_update_next_owner(old_mm);
 		mmput(old_mm);
-	} else {
-		mmdrop_lazy_tlb(active_mm);
+		return 0;
 	}
-
-	futex_exec_done(tsk);
+	mmdrop_lazy_tlb(active_mm);
 	return 0;
 }
 
@@ -1747,8 +1738,6 @@ static int exec_binprm(struct linux_binprm *bprm)
 		if (depth > 5)
 			return -ELOOP;
 
-		trace_android_rvh_exec_binprm_check(bprm, depth);
-
 		ret = search_binary_handler(bprm);
 		if (ret < 0)
 			return ret;
@@ -1802,10 +1791,8 @@ static int bprm_execve(struct linux_binprm *bprm)
 		goto out;
 
 	retval = exec_binprm(bprm);
-	if (retval < 0) {
-		trace_android_rvh_exec_binprm_fail(current, bprm->file);
+	if (retval < 0)
 		goto out;
-	}
 
 	sched_mm_cid_after_execve(current);
 	rseq_execve(current);
