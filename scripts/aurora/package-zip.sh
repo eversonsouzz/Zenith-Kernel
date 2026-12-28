@@ -637,7 +637,7 @@ trim4k() {
 }
 trim4k "$IMG_WORK/boot-full.img" "$ZIMG/images/boot.img"
 if [ -n "${KSU_KSUD:-}" ] && [ -x "${KSU_KSUD}" ]; then
-	echo "== patching boot.img with official KernelSU LKM (android17-6.18 KMI 6)"
+	echo "== patching boot.img with official prebuilt KernelSU LKM (android17-6.18 KMI 5)"
 	KSU_STAGE="$ST/ksu-boot"
 	mkdir -p "$KSU_STAGE"
 	KSU_ARGS=(boot-patch --boot "$ZIMG/images/boot.img" --kmi android17-6.18 --arch aarch64 --out "$KSU_STAGE" --out-name boot.img)
