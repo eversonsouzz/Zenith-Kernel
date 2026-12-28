@@ -83,7 +83,12 @@ REL_TAG="${NAME#zenith-}"
 REL_TAG="${REL_TAG#aurora-}"
 REL_TAG="${REL_TAG%-ksu}"
 BASE_VER="${REL_TAG%-kmi*}"
-KMI_GEN=$(sed -n 's/^KMI_GENERATION=\([0-9][0-9]*\).*/\1/p' "$TOP/bazel/constants.scl" "$TOP/build.config.constants" 2>/dev/null | head -n 1)
+KMI_GEN=""
+for cf in "$TOP/bazel/constants.scl" "$TOP/build.config.constants"; do
+	[ -f "$cf" ] || continue
+	KMI_GEN=$(sed -n 's/^KMI_GENERATION=\([0-9][0-9]*\).*/\1/p' "$cf" | head -n 1)
+	[ -n "$KMI_GEN" ] && break
+done
 KMI_GEN=${KMI_GEN:-5}
 BUILD_NUM=${BUILD_NUM:-${GITHUB_RUN_NUMBER:-1}}
 # Stock GKI style with KMI generation and dynamic CI build number
