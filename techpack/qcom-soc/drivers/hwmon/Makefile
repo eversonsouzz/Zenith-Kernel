@@ -2,8 +2,8 @@
 
 ccflags-y += -I$(src)
 
-# aurora-618: dropped on 6.18
-# obj-$(CONFIG_HWMON) += hwmon.o
+# Linux 6.18.32 (KMI 5) gki_defconfig leaves CONFIG_HWMON unset; build hwmon.ko from 6.18 drivers/hwmon/hwmon.c
+obj-$(CONFIG_HWMON) += hwmon.o
 
 obj-$(CONFIG_SENSORS_QTI_AMOLED_ECM) += qti_amoled_ecm.o
 
