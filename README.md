@@ -21,7 +21,7 @@ Clean, standalone **Linux 6.18.32 (Google ACK `android17-6.18-2026-09_r23` GKI, 
 > - **Native Official KernelSU LKM (`v3.3.2`):** built directly on `android17-6.18` **KMI 5 (`6.18.32`)**, matching `tiann/KernelSU`'s official prebuilt `lkm-aarch64-android17-6.18_kernelsu.ko` (`struct task_struct` layout 100% identical) — works natively with KernelSU Manager APK patching with zero "custom" warning and zero out-of-tree KSU compilation.
 > - **Auto Multi-zRAM + Writeback in Kernel Space:** ships Zenith's patched `zram.ko` ([`mk-zram-aurora.py`](techpack/samsung/oneui/zram/mk-zram-aurora.py), `CONFIG_ZRAM_MULTI_COMP=y` + `CONFIG_ZRAM_WRITEBACK=y` + `CONFIG_ZRAM_ANDROID_IOCTL=y`) which automatically registers **`zstd` as `recomp_algorithm` (`priority=1`)** alongside primary **`lz4`** and runs background huge + 9-minute idle page recompression natively — zero root or userspace modules required.
 > - **Out-of-Tree KMI-Clean Filesystems & SoC Helpers:** ships **`exfat_aurora.ko`** (high-speed exFAT directory readahead + `blk_start_plug` with 6.18 VFS KMI shim), **`ntfs3.ko`**, **`sdfat.ko`** (6.18 `fs_context` alias), and KMI-clean **`msm_memshare.ko`**.
-> - **Bootargs Mirroring (`a52sxq_dsp_boot.ko`):** mirrors `/chosen/bootargs` `androidboot.*` parameters into `/firmware/android` during `first_stage_init` so Samsung's ~3.2 KiB ABL cmdline is preserved even on third-party GKI images with `COMMAND_LINE_SIZE=2048`.
+> - **Bootargs Mirroring (`a73xq_dsp_boot.ko`):** mirrors `/chosen/bootargs` `androidboot.*` parameters into `/firmware/android` during `first_stage_init` so Samsung's ~3.2 KiB ABL cmdline is preserved even on third-party GKI images with `COMMAND_LINE_SIZE=2048`.
 > - **Stock-Style Kernel Version String:** reports `6.18.32-android17-5-Zenith-v1.0-g<hash>-4k` (`#<build> SMP PREEMPT ...`) in *Settings → About phone → Software information*.
 
 ## Branches
@@ -94,7 +94,7 @@ Zenith Kernel follows the Android 17 GKI 6.18 layout (base `gki_defconfig` + ven
 │   └── samsung/                 # A73 Samsung drivers (S2MU106, SM5451, Synaptics S3908,
 │                                #   Goodix GW9558X, NXP PN547, vibrator, sensors, compat, oneui)
 ├── docs/                        # Complete bring-up & build guides (EN, PT-BR, ES, DE, HY, AR, ZH, JA)
-├── scripts/aurora/              # Packaging, KMI auditors, DTB/thermal fixups, a52boot, ABL libufdt checker
+├── scripts/aurora/              # Packaging, KMI auditors, DTB/thermal fixups, a73boot, ABL libufdt checker
 ├── build.sh                     # Unified single-command build script (outputs to out-zenith/)
 └── .github/workflows/build.yml  # Self-contained GitHub Actions CI with per-stage git-tree caching
 ```
@@ -120,7 +120,7 @@ Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui
 
 ## Credits
 
-- [**@kusti420**](https://github.com/kusti420) — SM7325 / Galaxy A52s 5G (`a52sxq`) GKI bring-up foundation & `a52*` / `a52sxq*` components
+- [**@kusti420**](https://github.com/kusti420) — SM7325 / Galaxy A73 5G (`a73xq`) GKI bring-up foundation & `a52*` / `a73xq*` components
 - [**@Simon1511**](https://github.com/Simon1511) — LineageOS `sm7325` / `a73xq` AOSP kernel & UDFPS/HBM adaptations
 - [**@OmarAlsmehan**](https://github.com/OmarAlsmehan) — Nova-Kernel SM7325 reference
 - [**@utkustnr**](https://github.com/utkustnr) — MCK reference
