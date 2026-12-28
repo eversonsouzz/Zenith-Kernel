@@ -33,12 +33,12 @@ def main():
             shutil.copy2(p, dst_dir)
     shutil.copy2(kbuild_src, os.path.join(dst_dir, "Kbuild"))
 
-    # 1. zram_drv.h: add freezable background recompression work fields to struct zram
+    # 1. zram_drv.h: add freezable background recompression work + PM resume defer fields to struct zram
     drv_h = os.path.join(dst_dir, "zram_drv.h")
     patch_once(
         drv_h,
         "#include <linux/zsmalloc.h>\n",
-        "#include <linux/workqueue.h>\n#include <linux/zsmalloc.h>\n",
+        "#include <linux/notifier.h>\n#include <linux/suspend.h>\n#include <linux/workqueue.h>\n#include <linux/zsmalloc.h>\n",
     )
     patch_once(
         drv_h,
@@ -46,7 +46,11 @@ def main():
         "\tatomic_t pp_in_progress;\n"
         "#ifdef CONFIG_ZRAM_MULTI_COMP\n"
         "\tstruct delayed_work aurora_recomp_work;\n"
+        "\tstruct notifier_block aurora_pm_nb;\n"
+        "\tunsigned long aurora_resume_until;\n"
+        "\tbool aurora_resuming;\n"
         "\tbool aurora_idle_primed;\n"
+        "\tbool aurora_pm_registered;\n"
         "#endif\n"
         "};\n",
     )
@@ -76,6 +80,15 @@ def main():
         "\t    READ_ONCE(zram->num_active_comps) <= ZRAM_SECONDARY_COMP)\n"
         "\t\treturn;\n"
         "\n"
+        "\t/* Never run zstd recompression during or right after resume so\n"
+        "\t * screen-on / unlock never contends with zstd CPU or zram locks. */\n"
+        "\tif (READ_ONCE(zram->aurora_resuming) ||\n"
+        "\t    time_before(jiffies, READ_ONCE(zram->aurora_resume_until))) {\n"
+        "\t\tqueue_delayed_work(system_freezable_power_efficient_wq,\n"
+        "\t\t\t\t   &zram->aurora_recomp_work, 60 * HZ);\n"
+        "\t\treturn;\n"
+        "\t}\n"
+        "\n"
         "\trecompress_store(dev, NULL, cmd_huge, sizeof(cmd_huge) - 1);\n"
         "\tif (zram->aurora_idle_primed)\n"
         "\t\trecompress_store(dev, NULL, cmd_idle, sizeof(cmd_idle) - 1);\n"
@@ -85,11 +98,33 @@ def main():
         "\n"
         "\tqueue_delayed_work(system_freezable_power_efficient_wq,\n"
         "\t\t\t   &zram->aurora_recomp_work, 540 * HZ);\n"
+        "}\n\n"
+        "static int aurora_zram_pm_notify(struct notifier_block *nb,\n"
+        "\t\t\t\t unsigned long mode, void *unused)\n"
+        "{\n"
+        "\tstruct zram *zram = container_of(nb, struct zram, aurora_pm_nb);\n"
+        "\n"
+        "\tswitch (mode) {\n"
+        "\tcase PM_SUSPEND_PREPARE:\n"
+        "\t\tWRITE_ONCE(zram->aurora_resuming, true);\n"
+        "\t\tbreak;\n"
+        "\tcase PM_POST_SUSPEND:\n"
+        "\t\tWRITE_ONCE(zram->aurora_resume_until, jiffies + 60 * HZ);\n"
+        "\t\tWRITE_ONCE(zram->aurora_resuming, false);\n"
+        "\t\tbreak;\n"
+        "\tdefault:\n"
+        "\t\tbreak;\n"
+        "\t}\n"
+        "\treturn NOTIFY_DONE;\n"
         "}\n"
         "#endif\n\n"
         "static void zram_reset_device(struct zram *zram)\n"
         "{\n"
         "#ifdef CONFIG_ZRAM_MULTI_COMP\n"
+        "\tif (zram->aurora_pm_registered) {\n"
+        "\t\tunregister_pm_notifier(&zram->aurora_pm_nb);\n"
+        "\t\tzram->aurora_pm_registered = false;\n"
+        "\t}\n"
         "\tcancel_delayed_work_sync(&zram->aurora_recomp_work);\n"
         "\tzram->aurora_idle_primed = false;\n"
         "#endif\n"
@@ -129,6 +164,13 @@ def main():
         "#ifdef CONFIG_ZRAM_MULTI_COMP\n"
         "\tif (zram->num_active_comps > ZRAM_SECONDARY_COMP) {\n"
         "\t\tzram->aurora_idle_primed = false;\n"
+        "\t\tzram->aurora_resuming = false;\n"
+        "\t\tzram->aurora_resume_until = jiffies;\n"
+        "\t\tif (!zram->aurora_pm_registered) {\n"
+        "\t\t\tzram->aurora_pm_nb.notifier_call = aurora_zram_pm_notify;\n"
+        "\t\t\tif (!register_pm_notifier(&zram->aurora_pm_nb))\n"
+        "\t\t\t\tzram->aurora_pm_registered = true;\n"
+        "\t\t}\n"
         "\t\tqueue_delayed_work(system_freezable_power_efficient_wq,\n"
         "\t\t\t\t   &zram->aurora_recomp_work, 90 * HZ);\n"
         "\t}\n"
