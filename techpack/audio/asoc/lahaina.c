@@ -972,7 +972,7 @@ static int msm_int_wsa883x_init(struct snd_soc_pcm_runtime*);
 static struct wcd_mbhc_config wcd_mbhc_cfg = {
 	.read_fw_bin = false,
 	.calibration = NULL,
-	.detect_extn_cable = false,	/* a52sxq: as on Samsung 5.4 (Qualcomm: true) */
+	.detect_extn_cable = false,	/* a73xq: as on Samsung 5.4 (Qualcomm: true) */
 	.mono_stero_detection = false,
 	.swap_gnd_mic = NULL,
 	.hs_ext_micbias = true,
@@ -984,8 +984,8 @@ static struct wcd_mbhc_config wcd_mbhc_cfg = {
 	.key_code[5] = 0,
 	.key_code[6] = 0,
 	.key_code[7] = 0,
-	.linein_th = 59000,	/* a52sxq: as on Samsung 5.4 (Qualcomm: 5000) */
-	/* a52sxq: Samsung 5.4 has moisture_en = true; not changed here, see PARITY-FIXES.md */
+	.linein_th = 59000,	/* a73xq: as on Samsung 5.4 (Qualcomm: 5000) */
+	/* a73xq: Samsung 5.4 has moisture_en = true; not changed here, see PARITY-FIXES.md */
 	.moisture_en = false,
 	.mbhc_micbias = MIC_BIAS_2,
 	.anc_micbias = MIC_BIAS_2,
@@ -5445,7 +5445,7 @@ static int msm_fe_qos_bit(struct snd_pcm_substream *substream)
 
 static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 {
-	/* a52sxq: as on 5.4, vote through the per-CPU resume-latency requests that
+	/* a73xq: as on 5.4, vote through the per-CPU resume-latency requests that
 	 * msm_audio_add_qos_request() registered at probe. The r70 code removed the
 	 * substream's request and then updated the removed one ("called for unknown
 	 * object" WARN), so low-latency playback never got a latency vote. */
@@ -5454,7 +5454,7 @@ static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 	if (cpu_latency_qos_request_active(&substream->latency_pm_qos_req))
 		cpu_latency_qos_remove_request(&substream->latency_pm_qos_req);
 
-	/* a52sxq: .prepare runs on every PREPARE ioctl (each xrun, each
+	/* a73xq: .prepare runs on every PREPARE ioctl (each xrun, each
 	 * stop/start) but .shutdown only once per close: count one vote per
 	 * FE stream, not one per call, or the vote sticks forever. */
 	if (bit < 0 || test_and_set_bit(bit, msm_fe_qos_voted))
@@ -6009,7 +6009,7 @@ static void *def_wcd_mbhc_cal(struct snd_soc_component *component)
 		return wcd_mbhc_cal;
 
 	/*
-	 * a52sxq: Samsung 5.4 takes the button thresholds from the codec node:
+	 * a73xq: Samsung 5.4 takes the button thresholds from the codec node:
 	 * mbhc-button-thres = <&det_zones normal factory> x 8 (#list-det-cells = 2).
 	 * CONFIG_SEC_FACTORY is off in the ROM kernel, so the first cell is used.
 	 */
@@ -6311,7 +6311,7 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		SND_SOC_DAILINK_REG(multimedia9),
 	},
 	{/* hw:x,24 */
-		/* a52sxq: Samsung CONFIG_SEC_SND_PRIMARY makes hw:24 a PCM front end */
+		/* a73xq: Samsung CONFIG_SEC_SND_PRIMARY makes hw:24 a PCM front end */
 		.name = "MultiMedia11",
 		.stream_name = "MultiMedia11",
 		.dynamic = 1,
@@ -6544,7 +6544,7 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 	},
         {/* hw:x,43 */
 		/*
-		 * a52sxq: as on the phone's 5.4 kernel (Samsung): hw:43 keeps the name
+		 * a73xq: as on the phone's 5.4 kernel (Samsung): hw:43 keeps the name
 		 * "Compress3" but is a second PCM front end of MultiMedia10 on
 		 * msm-pcm-dsp.1 (mixer_paths routes this use case through
 		 * "... Audio Mixer MultiMedia10"), not MultiMedia20 on msm-compress-dsp.
@@ -6873,7 +6873,7 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 };
 
 /*
- * a52sxq: the 5.4 Bluetooth back ends (SLIMBUS_7_RX/TX on the bt_fm_slim codec, device
+ * a73xq: the 5.4 Bluetooth back ends (SLIMBUS_7_RX/TX on the bt_fm_slim codec, device
  * name "btfmslim_slave"). 5.4 adds them for qcom,wcn-bt = <1>; here they are added for
  * qcom,wcn-btfm (see populate_snd_card_dailinks).
  */
@@ -7341,7 +7341,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_1,
 		.stream_name = LPASS_BE_RX_CDC_DMA_RX_1,
-		/* a52sxq: back end as on 5.4, or it becomes an extra PCM device */
+		/* a73xq: back end as on 5.4, or it becomes an extra PCM device */
 		.no_pcm = 1,
 		.playback_only = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_1,
@@ -7354,7 +7354,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_2,
 		.stream_name = LPASS_BE_RX_CDC_DMA_RX_2,
-		/* a52sxq: back end as on 5.4, or it becomes an extra PCM device */
+		/* a73xq: back end as on 5.4, or it becomes an extra PCM device */
 		.no_pcm = 1,
 		.playback_only = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_2,
@@ -7367,7 +7367,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_3,
 		.stream_name = LPASS_BE_RX_CDC_DMA_RX_3,
-		/* a52sxq: back end as on 5.4, or it becomes an extra PCM device */
+		/* a73xq: back end as on 5.4, or it becomes an extra PCM device */
 		.no_pcm = 1,
 		.playback_only = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -7383,7 +7383,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_5,
 		.stream_name = LPASS_BE_RX_CDC_DMA_RX_5,
-		/* a52sxq: back end as on 5.4, or it becomes an extra PCM device */
+		/* a73xq: back end as on 5.4, or it becomes an extra PCM device */
 		.no_pcm = 1,
 		.playback_only = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -7398,7 +7398,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_6,
 		.stream_name = LPASS_BE_RX_CDC_DMA_RX_6,
-		/* a52sxq: back end as on 5.4, or it becomes an extra PCM device */
+		/* a73xq: back end as on 5.4, or it becomes an extra PCM device */
 		.no_pcm = 1,
 		.playback_only = 1,
                 .trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -7887,7 +7887,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev, int w
 		}
 
 		/*
-		 * a52sxq Bluetooth back ends. "qcom,wcn-btfm;" (no value) or
+		 * a73xq Bluetooth back ends. "qcom,wcn-btfm;" (no value) or
 		 * "qcom,wcn-btfm = <1>": the 5.4 set, SLIMBUS_7_RX + SLIMBUS_7_TX
 		 * (what 5.4 adds for qcom,wcn-bt = <1>). "qcom,wcn-btfm = <2>":
 		 * the Qualcomm 6.12 set, which also has SLIMBUS_8_TX (FM).
@@ -8205,7 +8205,7 @@ done:
 	if (!is_wcd937x) {
 		pr_debug("%s wcd938x_mbhc_hs_detect  ",__func__);
 		ret = wcd938x_mbhc_hs_detect(component, &wcd_mbhc_cfg);
-		/* a52sxq: Samsung 5.4 lahaina.c:9008, /sys/class/audio/earjack */
+		/* a73xq: Samsung 5.4 lahaina.c:9008, /sys/class/audio/earjack */
 		if (!ret)
 			register_mbhc_jack_cb(component);
 	}
@@ -8268,7 +8268,7 @@ static void msm_i2s_auxpcm_deinit(void)
 #endif
 
 /*
- * a52sxq: /proc/asound/cardN/state. On 5.4 (CONFIG_AUDIO_QGKI) sound/core
+ * a73xq: /proc/asound/cardN/state. On 5.4 (CONFIG_AUDIO_QGKI) sound/core
  * created this entry ("ONLINE\n"/"OFFLINE\n", poll wakes with POLLPRI on a
  * change) and the vendor HAL's sndmonitor polls it to follow ADSP SSR. The
  * 6.12 GKI core has no such entry, so the machine driver provides it.
@@ -8865,7 +8865,7 @@ static int msm_asoc_machine_remove(struct platform_device *pdev)
 	if (pdata)
 		common_pdata = pdata->common_pdata;
 
-	/* a52sxq: /sys/class/audio/earjack must not look at a dead codec */
+	/* a73xq: /sys/class/audio/earjack must not look at a dead codec */
 	unregister_mbhc_jack_cb();
 	msm_common_snd_deinit(common_pdata);
 	msm_audio_remove_qos_request();
