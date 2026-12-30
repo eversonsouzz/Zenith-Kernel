@@ -1,0 +1,81 @@
+name: Publish Zenith Release from Latest Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0)"
+        required: false
+        default: "v1.0"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo (for Remove-BPF-Kver-Override-TWRP.zip)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/aurora/Remove-BPF-Kver-Override-TWRP.zip
+
+      - name: Download latest artifacts from all 4 branches and publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || 'v1.0' }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          for branch in oneui oneui-ksu aosp aosp-ksu; do
+            RID=$(gh run list -R "$GITHUB_REPOSITORY" --branch "$branch" --workflow "build.yml" --status success -L 1 --json databaseId --jq '.[0].databaseId')
+            echo "Branch $branch -> latest successful run $RID"
+            if [ -n "$RID" ] && [ "$RID" != "null" ]; then
+              mkdir -p "tmp_$branch"
+              gh run download "$RID" -R "$GITHUB_REPOSITORY" -D "tmp_$branch"
+              find "tmp_$branch" -name "Zenith-Kernel-*.zip" -exec cp -v {} dist/ \;
+              rm -rf "tmp_$branch"
+            fi
+          done
+
+          # Include Remove-BPF-Kver-Override-TWRP.zip
+          if [ -f "scripts/aurora/Remove-BPF-Kver-Override-TWRP.zip" ]; then
+            cp -v "scripts/aurora/Remove-BPF-Kver-Override-TWRP.zip" dist/
+          fi
+
+          ls -lh dist/
+
+          NOTES=$(printf '%s\n' \
+            "## Zenith Kernel ${TAG} — Linux 6.18.32 for Samsung Galaxy A73 5G (\`a73xq\` / SM-A736B)" \
+            "" \
+            "The **Linux 6.18 (\`android17-6.18\`)** evolution of Aurora Kernel. Flash directly in **TWRP** (\`boot.img\`, \`vendor_boot.img\`, \`dtbo.img\`)." \
+            "" \
+            "### Available Builds" \
+            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
+            "" \
+            "### Optional Fix — LineageOS 24 (Android 17)" \
+            "- **\`Remove-BPF-Kver-Override-TWRP.zip\`** — **Flash ONLY if the ROM does not boot** (fixes \`netd1shot-fail\` bootloop on LineageOS 24 / ROMs built for Linux 5.4 that set \`ro.bpf.kver_override=5.10.239\` in \`/product/etc/build.prop\`)." \
+            "  - **TWRP flash order (only if needed):** flash \`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\` (or \`-ksu-aosp-\`) → flash \`Remove-BPF-Kver-Override-TWRP.zip\` → reboot." \
+            "  - Survives Format Data (only needs to be re-flashed after a ROM update/reflash). Requires \`/product\` to be \`ext4\` RW.")
+
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              -R "$GITHUB_REPOSITORY" \
+              --target oneui \
+              --title "Zenith Kernel ${TAG} (Linux 6.18.32 — Galaxy A73 5G)" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes "$NOTES" --latest
+          fi
+
+          gh release upload "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --clobber
+          echo "Published release https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
