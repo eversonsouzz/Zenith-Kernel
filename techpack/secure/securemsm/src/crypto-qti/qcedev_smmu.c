@@ -161,7 +161,7 @@ static int ion_map_buffer(struct qcedev_handle *qce_hndl,
 		}
 
 		/* Get the scatterlist for the given attachment */
-		attach->dma_map_attrs |= DMA_ATTR_DELAYED_UNMAP;
+		/* Avoid stale cache/unmap lag on Widevine L1 DMA-BUF frames */
 #if (KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE)
 		table = dma_buf_map_attachment_unlocked(attach, DMA_BIDIRECTIONAL);
 #else
