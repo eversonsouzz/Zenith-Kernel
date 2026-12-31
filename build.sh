@@ -234,6 +234,7 @@ step_display() {
 	strip_ko "$TP/samsung/qfprom-sys/qfprom-sys.ko" "$dst/qfprom-sys.ko"
 	strip_ko "$gpu/msm_kgsl.ko" "$dst/msm_kgsl.ko"
 	cp "$mm/Module.symvers" "$dst/mm-drivers.symvers"
+	cp "$disp/sec_panel_notifier_v2/Module.symvers" "$dst/sec_panel_notifier_v2.symvers"
 	ls -lh "$dst"
 }
 
@@ -243,7 +244,13 @@ step_touch() {
 	local ts="$TP/samsung/touch/src"
 	local vb="$TP/samsung/vibrator/src-a73"
 	"${MMAKE[@]}" M="$sc" modules
-	"${MMAKE[@]}" M="$ts" KBUILD_EXTRA_SYMBOLS="$sc/Module.symvers" SEC_INPUT_VBUS=1 modules
+	local pn_sym="$MODS/display/sec_panel_notifier_v2.symvers"
+	if [ ! -f "$pn_sym" ]; then
+		local pn_dir="$TP/display/sec_panel_notifier_v2"
+		[ -f "$pn_dir/Module.symvers" ] || "${MMAKE[@]}" M="$pn_dir" modules
+		pn_sym="$pn_dir/Module.symvers"
+	fi
+	"${MMAKE[@]}" M="$ts" KBUILD_EXTRA_SYMBOLS="$sc/Module.symvers $pn_sym" SEC_INPUT_VBUS=1 modules
 	"${MMAKE[@]}" M="$vb" modules
 	local dst="$MODS/touch"
 	rm -rf "$dst" && mkdir -p "$dst"

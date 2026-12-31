@@ -777,6 +777,8 @@ struct synaptics_ts_data {
 		unsigned char command, unsigned char *payload,
 		unsigned int payload_len);
 	bool fod_pressed;
+	struct notifier_block panel_nb;
+	bool panel_nb_registered;
 };
 
 //temporily

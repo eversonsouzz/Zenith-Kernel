@@ -12,6 +12,53 @@
 #include "synaptics_dev.h"
 #include "synaptics_reg.h"
 
+/* ABI de sec_panel_notifier_v2.h (link direto via Module.symvers, sem __symbol_get) */
+#define A73XQ_PANEL_EVENT_PANEL_STATE_CHANGED 3
+#define A73XQ_PANEL_EVENT_PANEL_STATE_OFF 1
+#define A73XQ_PANEL_EVENT_PANEL_STATE_ON 2
+#define A73XQ_PANEL_EVENT_PANEL_STATE_LPM 3
+
+struct a73xq_panel_notifier_data {
+	unsigned int display_index;
+	unsigned int state;
+};
+
+extern int panel_notifier_register(struct notifier_block *nb);
+extern int panel_notifier_unregister(struct notifier_block *nb);
+
+static int synaptics_ts_panel_notifier_cb(struct notifier_block *nb,
+		unsigned long event, void *data)
+{
+	struct synaptics_ts_data *ts =
+		container_of(nb, struct synaptics_ts_data, panel_nb);
+	struct a73xq_panel_notifier_data *ev = data;
+
+	if (!ts || !ts->probe_done || ts->plat_data->shutdown_called ||
+		!ts->plat_data->input_dev || !ev)
+		return 0;
+
+	if (event != A73XQ_PANEL_EVENT_PANEL_STATE_CHANGED || ev->display_index != 0)
+		return 0;
+
+	if (ev->state == A73XQ_PANEL_EVENT_PANEL_STATE_OFF ||
+		ev->state == A73XQ_PANEL_EVENT_PANEL_STATE_LPM) {
+		if (ts->plat_data->enabled) {
+			input_info(true, &ts->client->dev,
+				"%s: panel state %u -> LPM/disable\n",
+				__func__, ev->state);
+			sec_input_disable_device(ts->plat_data->input_dev);
+		}
+	} else if (ev->state == A73XQ_PANEL_EVENT_PANEL_STATE_ON) {
+		if (!ts->plat_data->enabled) {
+			input_info(true, &ts->client->dev,
+				"%s: panel state ON -> enable\n", __func__);
+			sec_input_enable_device(ts->plat_data->input_dev);
+		}
+	}
+
+	return 0;
+}
+
 #if IS_ENABLED(CONFIG_INPUT_SEC_SECURE_TOUCH)
 irqreturn_t synaptics_secure_filter_interrupt(struct synaptics_ts_data *ts)
 {
@@ -1477,6 +1524,13 @@ static int synaptics_ts_probe(struct i2c_client *client)
 
 	ts->probe_done = true;
 	ts->plat_data->enabled = true;
+	ts->panel_nb.notifier_call = synaptics_ts_panel_notifier_cb;
+	if (!panel_notifier_register(&ts->panel_nb)) {
+		ts->panel_nb_registered = true;
+		input_info(true, &ts->client->dev, "%s: panel_notifier registered\n", __func__);
+	} else {
+		input_err(true, &ts->client->dev, "%s: panel_notifier_register failed\n", __func__);
+	}
 
 	input_err(true, &ts->client->dev, "%s: done\n", __func__);
 
@@ -1499,6 +1553,10 @@ static void synaptics_ts_remove(struct i2c_client *client)
 	mutex_lock(&ts->modechange);
 	ts->plat_data->shutdown_called = true;
 	mutex_unlock(&ts->modechange);
+	if (ts->panel_nb_registered) {
+		panel_notifier_unregister(&ts->panel_nb);
+		ts->panel_nb_registered = false;
+	}
 
 	disable_irq_nosync(ts->client->irq);
 	free_irq(ts->client->irq, ts);
