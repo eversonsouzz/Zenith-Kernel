@@ -790,7 +790,6 @@ struct si_object *init_si_mem_object_user(struct dma_buf *dma_buf,
 	get_dma_buf(dma_buf);
 
 	mo->dma_buf = dma_buf;
-	mo->flags |= SI_CORE_MEM_OBJ_UNCACHED;
 	mo->private = private;
 	mo->release = release;
 
