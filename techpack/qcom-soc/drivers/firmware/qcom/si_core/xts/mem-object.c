@@ -592,7 +592,7 @@ static void mo_release(struct si_object *object)
 	list_del(&mo->node);
 	mutex_unlock(&mo_list_mutex);
 
-	pr_info("%s unmapped.\n", si_object_name(object));
+	pr_debug("%s unmapped.\n", si_object_name(object));
 
 	kfree(mo);
 }
@@ -719,7 +719,7 @@ static int map_memory_obj_shm(struct si_arg args[])
 		else
 			shm->perms = CACHE_NS_CACHED | mo->shm_mapping_info.perms;
 
-		pr_info("%s shm-mapped %llx %llx\n",
+		pr_debug("%s shm-mapped %llx %llx\n",
 			si_object_name(object), shm->p_addr, shm->len);
 	} else {
 		pr_err("mapping memory object via shmb %s failed.\n",
@@ -790,6 +790,7 @@ struct si_object *init_si_mem_object_user(struct dma_buf *dma_buf,
 	get_dma_buf(dma_buf);
 
 	mo->dma_buf = dma_buf;
+	mo->flags |= SI_CORE_MEM_OBJ_UNCACHED;
 	mo->private = private;
 	mo->release = release;
 
