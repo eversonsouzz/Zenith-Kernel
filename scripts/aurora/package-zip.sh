@@ -461,7 +461,7 @@ EXTRA_STAGES = [
     ("oot", "a73xq_sd_ioerror.ko"), ("oot", "a73xq_mm_boost.ko"), ("oot", "a73xq_lpm_nodes.ko"),
     ("oot", "a73xq_vrr_state.ko"), ("oot", "sdp_dek.ko"), ("oot", "exfat_aurora.ko"), ("oot", "sdfat.ko"),
     *( [("oot", "hid-samsung.ko")] if os.path.isfile(os.path.join(mods, "oneui", "hid-samsung.ko")) else [] ),
-    ("oot", "ntfs3.ko"),
+    ("oot", "ntfs3.ko"), ("oot", "ntsync.ko"),
     ("dist", "camcc-sc7280.ko"), ("oot", "camera.ko"),
     ("oot", "fingerprint_sysfs.ko"), ("oot", "fingerprint.ko"),
     ("dist", "cqhci.ko"), ("dist", "sdhci-msm.ko"),
