@@ -239,6 +239,13 @@ if fdtget "$K/vendor_boot.dtb" /soc/ssusb@a600000/dwc3@a600000 iommus >/dev/null
 	fdtput -t s "$K/vendor_boot.dtb" /soc/ssusb@a600000/dwc3@a600000 qcom,iommu-faults non-fatal
 fi
 
+# Mark all reusable shared-dma-pool CMA regions with cma-best-fit for mem-hooks.ko
+for _rmem in $(fdtget -l "$K/vendor_boot.dtb" /reserved-memory 2>/dev/null || true); do
+	if fdtget "$K/vendor_boot.dtb" "/reserved-memory/$_rmem" reusable >/dev/null 2>&1; then
+		fdtput -t x "$K/vendor_boot.dtb" "/reserved-memory/$_rmem" cma-best-fit 1 2>/dev/null || true
+	fi
+done
+
 DTB_BOOTARGS="android_arch_task_struct_size=512 sched_proxy_exec=0 rcupdate.rcu_expedited=1 rcu_nocbs=0-7 kpti=0 arm64.nosme sysctl.kernel.sched_pelt_multiplier=4 sysctl.net.core.default_qdisc=fq no-steal-acc irqaffinity=0-1 kasan=off cgroup_disable=pressure restrict_cma_redirect=false fw_devlink.sync_state=timeout deferred_probe_timeout=30"
 fdtput -c "$K/vendor_boot.dtb" /chosen 2>/dev/null || true
 fdtput -t s "$K/vendor_boot.dtb" /chosen bootargs "$DTB_BOOTARGS"
@@ -343,7 +350,7 @@ if "qcom-cpufreq-hw.ko" not in seeds and "qcom-cpufreq-hw.ko" in relpath:
     else:
         seeds.append("qcom-cpufreq-hw.ko")
 
-for extra in ("eud.ko", "phy-generic.ko", "qcom-reboot-reason.ko", "rtc-pm8xxx.ko", "zsmalloc.ko", "zram.ko"):
+for extra in ("eud.ko", "mem-hooks.ko", "phy-generic.ko", "qcom-reboot-reason.ko", "rtc-pm8xxx.ko", "zsmalloc.ko", "zram.ko"):
     if extra not in relpath:
         sys.exit(f"ERROR: required dist module missing: {extra}")
     if extra not in seeds and extra not in BLOCK:

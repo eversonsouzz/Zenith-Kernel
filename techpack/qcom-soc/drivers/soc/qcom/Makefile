@@ -73,6 +73,7 @@ obj-$(CONFIG_QCOM_MDT_LOADER) += mdt_loader.o
 obj-$(CONFIG_QCOM_MEM_OFFLINE) += mem-offline.o
 
 obj-$(CONFIG_QCOM_MEM_HOOKS) += mem-hooks.o
+CFLAGS_mem-hooks.o += -I$(KERNEL_SRC) -I$(srctree)
 
 obj-$(CONFIG_QCOM_MEMORY_DUMP_V2) += memory_dump_v2.o
 
