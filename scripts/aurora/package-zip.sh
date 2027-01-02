@@ -280,7 +280,7 @@ VER_NUM="${NAME#zenith-v}"
 VER_NUM="${VER_NUM#aurora-v}"
 # AOSP/LOS24+ (Android 16/17): Samsung ABL appends an empty "androidboot.verifiedbootstate=" when
 # vbmeta is disabled, causing init's AvbHandle::IsDeviceUnlocked() to return false and unmount
-# /debug_ramdisk before PropertyInit() loads /adb_debug.prop (ro.bpf.kver_override=6.18.39).
+# /debug_ramdisk before PropertyInit() loads /adb_debug.prop (ro.bpf.kver_override=6.18.32).
 # Placing androidboot.verifiedbootstate=orange first in vendor_boot cmdline keeps /adb_debug.prop active.
 AOSP_AVB_CMDLINE=""
 [ "$FLAVOR" = "aosp" ] && AOSP_AVB_CMDLINE=" androidboot.verifiedbootstate=orange"

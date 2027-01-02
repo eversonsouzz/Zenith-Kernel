@@ -1,6 +1,6 @@
 # 完全技術ガイド：Galaxy A73 5G（`a73xq` — Zenith Kernel）における Linux 6.18 の立ち上げ・構造理解・ビルド方法
 
-このドキュメントでは、**Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 向けに **Zenith Kernel v1.0（Linux 6.18.39）** をどのように立ち上げ、厳格な GKI KMI 互換性に合わせて強化し、ビルドしているかの**あらゆる技術的詳細**を網羅しています。対象は **One UI（One UI 8 & 9）** と **AOSP / LineageOS**（**Axion Android 16** および **LineageOS 24 / Android 17** で検証済み）の両方です。
+このドキュメントでは、**Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 向けに **Zenith Kernel v1.0（Linux 6.18.32）** をどのように立ち上げ、厳格な GKI KMI 互換性に合わせて強化し、ビルドしているかの**あらゆる技術的詳細**を網羅しています。対象は **One UI（One UI 8 & 9）** と **AOSP / LineageOS**（**Axion Android 16** および **LineageOS 24 / Android 17** で検証済み）の両方です。
 
 **誰でも**ステップバイステップで、独立してすべてを学習・再現・改変・デバッグできるように執筆されています。
 
@@ -13,7 +13,7 @@ Galaxy A73 5G は **Qualcomm Snapdragon 778G（`SM7325` / コードネーム `yu
 - Qualcomm は産業用・IoT 向けに **QCM6490（`yupik-iot` / `katmai`）** を製造しており、これは Snapdragon 778G（`SM7325`）と実質的に**同一のシリコン**を共有しています。
 - QCM6490 は長期 IoT サポート対象であるため、Qualcomm（**CodeLinaro / CLO**）が **Linux 6.12** まで公式に SoC ドライバを保守してきました。
 - Zenith Kernel は以下の **3 つの柱** を組み合わせて構成されています：
-  1. **GKI コア：** Google Android Common Kernel（**ACK `android17-6.18-2026-12_r4`**、Linux `6.18.39`、KMI 6）。厳格な `android17-6.18` KMI（`gki/aarch64/abi.stg`）に完全準拠。
+  1. **GKI コア：** Google Android Common Kernel（**ACK `android17-6.18-2026-09_r23`**、Linux `6.18.32`、KMI 5）。厳格な `android17-6.18` KMI（`gki/aarch64/abi.stg`）に完全準拠。
   2. **SoC ドライバ（`SM7325` / `QCM6490`）：** `techpack/qcom-soc/` + Qualcomm `techpack/` ツリー（Adreno 642L GPU、MSM DRM ディスプレイ、Spectra カメラ、Bolero/Q6 オーディオ、Venus ビデオ、WCN6750 Wi-Fi/BT、DataIPA/RMNET モデム、SecureMSM）。
   3. **Galaxy A73 5G ボードドライバ（`techpack/samsung/` + DTS）：** S2MU106 + SM5451（チャージャー／燃料ゲージ／MUIC／USB-PD／LED）、Synaptics S3908 タッチスクリーン（VBUS 充電ノイズ除去モード付き）、全 4 種の A73 AMOLED パネル、Goodix GW9558X 光学式指紋センサー、Cirrus Logic CS35L41 ステレオアンプ、NXP PN547 NFC、バイブレータ、ADSP センサー、および `exfat_aurora.ko`。
 
@@ -154,7 +154,7 @@ flowchart TD
 4. **ベンダー cmdline（`vendor-cmdline.txt`）およびスリム化済みベース Ramdisk：**
    - ベースの `vendor_boot-base.img` から **94 個の不要な旧 5.4.302 モジュールを削除**しています（`header_version=3`、`first_stage_ramdisk/fstab.qcom`、および全 4 種の Synaptics S3908 タッチファームウェアを保持したまま、8.00 MB から 1004 KB へ削減）。
    - `androidboot.usbcontroller=a600000.dwc3`、`firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image`、`androidboot.aurora.flavor=oneui|aosp`、`androidboot.a73xq.k612vb=1`（One UI の `netbpfload.rc` が 5.4 用の `netbpfload_a52b` ではなく Tethering APEX の `netbpfload` を実行するようにし、`netd1shot-fail` を防ぐため必須）、`clk_ignore_unused pd_ignore_unused regulator_ignore_unused` を設定します。
-   - **`aosp`** ではさらに **`androidboot.verifiedbootstate=orange`** を渡します。これにより `init` がブートローダーアンロック済み端末として認識し（Samsung ABL の空の `androidboot.verifiedbootstate=` を上書き）、`/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.39`）が読み込まれ、LineageOS 24 / Android 17 での `netd1shot-fail` が解消されます。
+   - **`aosp`** ではさらに **`androidboot.verifiedbootstate=orange`** を渡します。これにより `init` がブートローダーアンロック済み端末として認識し（Samsung ABL の空の `androidboot.verifiedbootstate=` を上書き）、`/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.32`）が読み込まれ、LineageOS 24 / Android 17 での `netd1shot-fail` が解消されます。
 5. **First-stage モジュール Ramdisk（`first-stage.py` + `a73boot`）+ 厳格な KMI 監査（`check-kmi-modules.py`）：**
    - first-stage と second-stage モジュールの正確な `depmod`/`modules.load` 読み込み順を解決します（`exfat_aurora.ko` を `sdfat.ko` より先に、`sec_vibrator.ko` + `dc_vibrator.ko` を `adsp_factory_dlkm.ko` より先に読み込み）。
    - パッケージされる**すべての `.ko`** に対して [`scripts/aurora/check-kmi-modules.py`](../scripts/aurora/check-kmi-modules.py) を [`gki/aarch64/abi.stg`](../gki/aarch64/abi.stg) 照合で実行（正確な `modules.load` 順でシンボルと CRC を検査）し、非 KMI シンボルが 1 つでも混入した場合は即座にビルドを失敗させます。
@@ -174,7 +174,7 @@ flowchart TD
 | [`ss_dsi_panel_common.c`](../techpack/display/display-drivers/msm/samsung/ss_dsi_panel_common.c) | `ss_panel_off_post()` で `vdd->finger_mask` と `finger_mask_bl_level` をリセットし、画面オフ時に HBM が張り付いたままにならないように修正。 |
 | [`a73xq-touch.dtsi`](../arch/arm64/boot/dts/samsung/a73xq/a73xq-touch.dtsi) | `support_dex_mode;` を削除して AOSP 上で `sec_touchpad`（`INPUT_PROP_POINTER`）が登録されないようにし、起動直後のロック画面にマウスポインタが出る問題を解消（DeX 用に `oneui` では維持）。 |
 | [`a73xq-walt.conf`](../techpack/samsung/compat/configs/a73xq-walt.conf), [`aurora-tune.conf`](../techpack/samsung/compat/configs/aurora-tune.conf) | AOSP 向けに 80 ms の WALT `input_boost`（シルバー `1152000` / ゴールド `1228800`）と中立的な `policy4`/`policy7` の `walt/boost = 0` を有効化（One UI では代わりに Samsung の Touch Booster を使用）。 |
-| [`package-zip.sh`](../scripts/aurora/package-zip.sh), `vendor_boot-base.img` | [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) を同梱し、`androidboot.verifiedbootstate=orange` を設定して `/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.39`）が読み込まれるようにし、LineageOS 24 の `netd1shot-fail` を修正。 |
+| [`package-zip.sh`](../scripts/aurora/package-zip.sh), `vendor_boot-base.img` | [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) を同梱し、`androidboot.verifiedbootstate=orange` を設定して `/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.32`）が読み込まれるようにし、LineageOS 24 の `netd1shot-fail` を修正。 |
 
 ### 両ブランチ（`oneui` & `aosp`）共通の改善点
 - **統一された厳格 `android17-6.18` GKI KMI：** すべてのベンダーモジュールが `gki/aarch64/abi.stg` に対する `check-kmi-modules.py` の検査を通過し、サードパーティ製 `AnyKernel3` GKI イメージ（Google GKI、WildKernels、KernelSU-Next、SUSFS）をそのままドロップイン使用可能（詳細はセクション 13 を参照）。
@@ -188,7 +188,7 @@ flowchart TD
 - **標準サーマルゾーン（`ap-therm`、`pa-therm`、`wf-therm`）** を [`sec_thermistor.c`](../techpack/samsung/power/src/sec_thermistor/sec_thermistor.c) 内に直接登録（DTS の pinctrl 競合ゼロ、One UI sysfs 無改変）。
 - **VoIP `VOIP_MAX_Q_LEN`** を [`msm-pcm-voip-v2.c`](../techpack/audio/asoc/msm-pcm-voip-v2.c) に適用（`.buffer_bytes_max = sizeof(struct voip_buf_node) * VOIP_MAX_Q_LEN`、`.periods_min = 2`、通話ごとの動的割り当て）。
 - **USB/MTP/ADB（`a73xq_usb_glue`）：** `dwc3-msm` はケーブル接続時（`EXTCON_USB=true`）に動的に `/sys/class/udc/a600000.dwc3` を作成します。ケーブル未接続時に `/sys/class/udc` が空なのは正常な動作です。
-- **KernelSU（LKM）：** `Image` が無改変の GKI 6.18.39 であるため、そのままクリーンに動作します。
+- **KernelSU（LKM）：** `Image` が無改変の GKI 6.18.32 であるため、そのままクリーンに動作します。
 
 ---
 
@@ -441,7 +441,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### サードパーティ製 AnyKernel3 GKI 互換性マトリクス
 | 対象 | ステータス | 備考 |
 | --- | --- | --- |
-| **`aosp`（Android 16 / 17）** | **安定（Stable）** | サードパーティ製 `android17-6.18` GKI イメージ（例：AnyKernel3 経由の `android17-6.18 KMI 6`）で検証済み。 |
+| **`aosp`（Android 16 / 17）** | **安定（Stable）** | サードパーティ製 `android17-6.18` GKI イメージ（例：AnyKernel3 経由の `android17-6.18 KMI 5`）で検証済み。 |
 | **`oneui`（One UI 9）** | **検証済み（Verified）** | Aurora 自身の `boot.img` とサードパーティ製 `android17-6.18` AnyKernel3 GKI イメージの両方で動作。 |
 | **`oneui`（One UI 8）** | **Aurora `boot.img` を維持** | One UI 8 では Aurora 自身の `oneui` ビルドがクリーンに動作しますが、サードパーティ製 AnyKernel3 GKI イメージはブートアニメーションで停止します。 |
 | **非凍結 LTS / 他のメジャーバージョン** | **非対応（Unsupported）** | 非凍結 LTS ビルド（例：`6.12.117 LTS`）や別メジャーバージョン（例：`6.18-android17`）は、`first_stage_init` 中に `module_layout` / KMI シンボル CRC が破損します。 |
