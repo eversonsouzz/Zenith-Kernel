@@ -246,7 +246,7 @@ for _rmem in $(fdtget -l "$K/vendor_boot.dtb" /reserved-memory 2>/dev/null || tr
 	fi
 done
 
-DTB_BOOTARGS="android_arch_task_struct_size=512 sched_proxy_exec=0 rcupdate.rcu_expedited=1 rcu_nocbs=0-7 kpti=0 arm64.nosme sysctl.kernel.sched_pelt_multiplier=4 sysctl.net.core.default_qdisc=fq no-steal-acc irqaffinity=0-1 kasan=off cgroup_disable=pressure restrict_cma_redirect=false fw_devlink.sync_state=timeout deferred_probe_timeout=30"
+DTB_BOOTARGS="android_arch_task_struct_size=512 sched_proxy_exec=0 rcupdate.rcu_expedited=1 rcu_nocbs=0-7 kpti=0 arm64.nosme sysctl.kernel.sched_pelt_multiplier=4 sysctl.net.core.default_qdisc=fq no-steal-acc irqaffinity=0-1 kasan=off cgroup_disable=pressure restrict_cma_redirect=false slub_debug=- fw_devlink.sync_state=timeout deferred_probe_timeout=30"
 fdtput -c "$K/vendor_boot.dtb" /chosen 2>/dev/null || true
 fdtput -t s "$K/vendor_boot.dtb" /chosen bootargs "$DTB_BOOTARGS"
 
