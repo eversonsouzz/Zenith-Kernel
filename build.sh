@@ -541,6 +541,12 @@ step_oneui() {
 	cp "$ou/ntfs3/Kbuild.src" "$nt/Kbuild"
 	build_ou_dir "$nt" ""
 
+	local ns="$OUT/tmp-ntsync"
+	rm -rf "$ns" && mkdir -p "$ns"
+	cp "$TOP/drivers/misc/ntsync.c" "$ns/"
+	cp "$ou/ntsync/Kbuild.src" "$ns/Kbuild"
+	build_ou_dir "$ns" ""
+
 	local ex="$OUT/tmp-exfat"
 	python3 "$ou/exfat/mk-exfat-aurora.py" "$TOP/fs/exfat" "$ex" "$ou/exfat/Kbuild.src"
 	build_ou_dir "$ex" ""
