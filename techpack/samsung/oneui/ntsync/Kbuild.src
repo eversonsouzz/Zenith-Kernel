@@ -1,0 +1,3 @@
+# Linux 6.18 Windows NT synchronization primitives (/dev/ntsync) — out-of-tree GKI KMI-safe module
+obj-m := ntsync.o
+ccflags-y += -Wno-error=missing-prototypes -Wno-error=missing-declarations $(call cc-option,-Wno-error=uninitialized-const-pointer)
