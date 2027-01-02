@@ -46,15 +46,15 @@ static void bitmap_find_best_next_zero_area_off(void *data,
 						unsigned long mask,
 						unsigned long offset,
 						unsigned long *bitmap_no,
-						bool best_fit)
+						unsigned long status)
 {
-	if (!best_fit || !IS_ENABLED(CONFIG_CMA_BEST_FIT))
-		return;
-
 	unsigned long start_bit;
 	unsigned long bitmap_index;
 	unsigned long bitmap_len;
 	unsigned long next_bit;
+
+	if (!status || !IS_ENABLED(CONFIG_CMA_BEST_FIT))
+		return;
 
 	start_bit = bitmap_maxno;
 	bitmap_len = bitmap_maxno + 1;
@@ -70,7 +70,7 @@ static void bitmap_find_best_next_zero_area_off(void *data,
 			if (bitmap_len == bitmap_maxno)
 				goto end;
 			if (bitmap_len == bitmap_count) {
-				bitmap_no = &start_bit;
+				*bitmap_no = start_bit;
 				return;
 			}
 		}
@@ -98,8 +98,11 @@ static int cma_best_fit_setup(struct cma *cma, void *data)
 			cma->android_vendor_data1 =
 				(of_get_property(rmem, "cma-best-fit", NULL) ? true : false);
 			spin_unlock_irq(&cma->lock);
+			of_node_put(rmem);
+			break;
 		}
 	}
+	of_node_put(rmem_node);
 
 	return 0;
 }
