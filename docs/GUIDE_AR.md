@@ -1,6 +1,6 @@
 # الدليل الشامل: كيفية جلب وفهم وبناء نواة Linux 6.18 لجهاز Galaxy A73 5G (`a73xq` — Zenith Kernel)
 
-يجمع هذا الدليل **كافة التفاصيل التقنية** حول كيفية جلب وتقوية وبناء نواة **Zenith Kernel v1.0 (Linux 6.18.39)** لتوافق صارم مع GKI KMI لهاتف **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — لكل من **One UI (One UI 8 و 9)** و **AOSP / LineageOS** (تم التحقق منها على **Axion Android 16** و **LineageOS 24 / Android 17**).
+يجمع هذا الدليل **كافة التفاصيل التقنية** حول كيفية جلب وتقوية وبناء نواة **Zenith Kernel v1.0 (Linux 6.18.32)** لتوافق صارم مع GKI KMI لهاتف **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — لكل من **One UI (One UI 8 و 9)** و **AOSP / LineageOS** (تم التحقق منها على **Axion Android 16** و **LineageOS 24 / Android 17**).
 
 كُتب هذا الدليل لكي يتمكن **أي شخص** من التعلّم وإعادة البناء والتعديل وتشخيص الأعطال **خطوة بخطوة وبشكل مستقل**.
 
@@ -13,7 +13,7 @@
 - تُنتج كوالكوم شريحة صناعية/IoT باسم **QCM6490 (`yupik-iot` / `katmai`)**، وهي تشترك عمليًا في **نفس السيليكون** الموجود في Snapdragon 778G (`SM7325`).
 - ونظرًا لأن شريحة QCM6490 تحظى بدعم IoT طويل الأمد، واصلت كوالكوم (**CodeLinaro / CLO**) صيانة تعريفات المعالج رسميًا حتى **Linux 6.12**.
 - تجمع نواة Zenith Kernel بين **3 ركائز**:
-  1. **نواة GKI الأساسية:** نواة أندرويد المشتركة من جوجل (**ACK `android17-6.18-2026-12_r4`**, إصدار `Linux 6.12.81`)، متوافقة تمامًا مع واجهة `android17-6.18` KMI الصارمة (`gki/aarch64/abi.stg`).
+  1. **نواة GKI الأساسية:** نواة أندرويد المشتركة من جوجل (**ACK `android17-6.18-2026-09_r23`**, إصدار `Linux 6.12.81`)، متوافقة تمامًا مع واجهة `android17-6.18` KMI الصارمة (`gki/aarch64/abi.stg`).
   2. **تعريفات المعالج (`SM7325` / `QCM6490`):** شجرة `techpack/qcom-soc/` + أشجار كوالكوم `techpack/` (معالج الرسوميات Adreno 642L، الشاشة MSM DRM، الكاميرا Spectra، الصوت Bolero/Q6، الفيديو Venus، الواي فاي والبلوتوث WCN6750، المودم DataIPA/RMNET، و SecureMSM).
   3. **تعريفات اللوحة الخاصة بهاتف Galaxy A73 5G (`techpack/samsung/` + DTS):** شرائح S2MU106 + SM5451 (الشاحن/مقياس الوقود/MUIC/USB-PD/مؤشرات LED)، شاشة اللمس Synaptics S3908 (مع وضع رفض ضوضاء الشاحن عبر VBUS)، جميع شاشات AMOLED الأربع الخاصة بـ A73، بصمة الشاشة البصرية Goodix GW9558X، مضخمات الصوت الستيريو Cirrus Logic CS35L41، شريحة NFC من نوع NXP PN547، محرك الاهتزاز، حساسات ADSP، ووحدة `exfat_aurora.ko`.
 
@@ -154,7 +154,7 @@ flowchart TD
 4. **سطر أوامر المورّد (`vendor-cmdline.txt`) و Ramdisk الأساسي المجرّد:**
    - جُرّد `vendor_boot-base.img` الأساسي من **94 وحدة قديمة ميتة من نواة 5.4.302** (مما قلّص حجمه من 8.00 MB إلى 1004 KB مع الحفاظ على `header_version=3` و `first_stage_ramdisk/fstab.qcom` وجميع ملفات firmware الأربع للمس Synaptics S3908).
    - يضبط `androidboot.usbcontroller=a600000.dwc3`، و `firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image`، و `androidboot.aurora.flavor=oneui|aosp`، و `androidboot.a73xq.k612vb=1` (ضروري لملف `netbpfload.rc` في One UI كي يعمل `netbpfload` التابع لـ Tethering APEX بدلًا من `netbpfload_a52b` الخاص بـ 5.4، مما يمنع `netd1shot-fail`)، و `clk_ignore_unused pd_ignore_unused regulator_ignore_unused`.
-   - في فرع **`aosp`**، يمرّر أيضًا **`androidboot.verifiedbootstate=orange`** ليتعرّف `init` على أن الجهاز مفتوح البوتلودر (متجاوزًا قيمة Samsung ABL الفارغة `androidboot.verifiedbootstate=`) ويحمّل `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.39`)، مما يحل مشكلة `netd1shot-fail` على LineageOS 24 / Android 17.
+   - في فرع **`aosp`**، يمرّر أيضًا **`androidboot.verifiedbootstate=orange`** ليتعرّف `init` على أن الجهاز مفتوح البوتلودر (متجاوزًا قيمة Samsung ABL الفارغة `androidboot.verifiedbootstate=`) ويحمّل `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.32`)، مما يحل مشكلة `netd1shot-fail` على LineageOS 24 / Android 17.
 5. **Ramdisk وحدات المرحلة الأولى (`first-stage.py` + `a73boot`) + تدقيق KMI الصارم (`check-kmi-modules.py`):**
    - يحدّد الترتيب الدقيق في `depmod`/`modules.load` لوحدات المرحلة الأولى والثانية (تحميل `exfat_aurora.ko` قبل `sdfat.ko`، وتحميل `sec_vibrator.ko` + `dc_vibrator.ko` قبل `adsp_factory_dlkm.ko`).
    - يشغّل [`scripts/aurora/check-kmi-modules.py`](../scripts/aurora/check-kmi-modules.py) على **كل وحدة `.ko` مغلّفة** مقابل [`gki/aarch64/abi.stg`](../gki/aarch64/abi.stg) (الرموز + قيم CRC بنفس ترتيب `modules.load` بالضبط) — ويُفشل البناء فورًا إذا تسلّل أي رمز غير متوافق مع KMI.
@@ -174,7 +174,7 @@ flowchart TD
 | [`ss_dsi_panel_common.c`](../techpack/display/display-drivers/msm/samsung/ss_dsi_panel_common.c) | تصفير `vdd->finger_mask` و `finger_mask_bl_level` داخل `ss_panel_off_post()` كي لا يعلق وضع HBM أبدًا عند إطفاء الشاشة. |
 | [`a73xq-touch.dtsi`](../arch/arm64/boot/dts/samsung/a73xq/a73xq-touch.dtsi) | إزالة `support_dex_mode;` لعدم تسجيل `sec_touchpad` (`INPUT_PROP_POINTER`) على AOSP، مما يزيل مؤشر الفأرة على شاشة القفل بعد الإقلاع (تبقى مفعّلة في `oneui` لوضع DeX). |
 | [`a73xq-walt.conf`](../techpack/samsung/compat/configs/a73xq-walt.conf) و [`aurora-tune.conf`](../techpack/samsung/compat/configs/aurora-tune.conf) | تفعيل WALT `input_boost` لمدة 80 ms (`1152000` للأنوية الفضية / `1228800` للأنوية الذهبية) وضبط `walt/boost = 0` بشكل محايد على `policy4`/`policy7` في AOSP (تستخدم One UI معزّز اللمس الخاص بسامسونج بدلًا من ذلك). |
-| [`package-zip.sh`](../scripts/aurora/package-zip.sh) و `vendor_boot-base.img` | تغليف [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) وضبط `androidboot.verifiedbootstate=orange` لتحميل `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.39`)، مما يحل مشكلة `netd1shot-fail` على LineageOS 24. |
+| [`package-zip.sh`](../scripts/aurora/package-zip.sh) و `vendor_boot-base.img` | تغليف [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) وضبط `androidboot.verifiedbootstate=orange` لتحميل `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.32`)، مما يحل مشكلة `netd1shot-fail` على LineageOS 24. |
 
 ### تحسينات مشتركة مدمجة في الفرعين معًا (`oneui` و `aosp`)
 - **توافق صارم موحّد مع `android17-6.18` GKI KMI:** تجتاز جميع وحدات المورّد فحص `check-kmi-modules.py` مقابل `gki/aarch64/abi.stg`، مما يتيح الاستبدال المباشر بصور GKI خارجية عبر `AnyKernel3` (مثل Google GKI و WildKernels و KernelSU-Next و SUSFS) — راجع القسم 13 للتفاصيل الكاملة.
@@ -188,7 +188,7 @@ flowchart TD
 - **مناطق الحرارة القياسية (`ap-therm` و `pa-therm` و `wf-therm`)** مسجّلة مباشرة داخل [`sec_thermistor.c`](../techpack/samsung/power/src/sec_thermistor/sec_thermistor.c) (دون أي تعارض `pinctrl` في DTS ومع بقاء sysfs الخاص بـ One UI دون مساس).
 - **مكالمات VoIP (`VOIP_MAX_Q_LEN`)** في [`msm-pcm-voip-v2.c`](../techpack/audio/asoc/msm-pcm-voip-v2.c) (`.buffer_bytes_max = sizeof(struct voip_buf_node) * VOIP_MAX_Q_LEN`، و `.periods_min = 2`، وحجز ديناميكي لكل مكالمة).
 - **USB/MTP/ADB (`a73xq_usb_glue`):** ينشئ `dwc3-msm` المسار `/sys/class/udc/a600000.dwc3` ديناميكيًا عند توصيل الكابل (`EXTCON_USB=true`)؛ لذا فإن خلو `/sys/class/udc` عند عدم التوصيل هو سلوك متوقّع تمامًا.
-- **KernelSU (LKM):** يعمل بنظافة فورًا لأن `Image` نواة GKI 6.18.39 غير معدّلة.
+- **KernelSU (LKM):** يعمل بنظافة فورًا لأن `Image` نواة GKI 6.18.32 غير معدّلة.
 
 ---
 
@@ -441,7 +441,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### مصفوفة توافق صور AnyKernel3 GKI الخارجية
 | الهدف | الحالة | ملاحظات |
 | --- | --- | --- |
-| **`aosp` (Android 16 / 17)** | **مستقر** | تم التحقق منه مع صور `android17-6.18` GKI خارجية (مثل `android17-6.18 KMI 6` عبر AnyKernel3). |
+| **`aosp` (Android 16 / 17)** | **مستقر** | تم التحقق منه مع صور `android17-6.18` GKI خارجية (مثل `android17-6.18 KMI 5` عبر AnyKernel3). |
 | **`oneui` (One UI 9)** | **تم التحقق منه** | يعمل مع كلٍ من `boot.img` الخاص بـ Aurora وصور `android17-6.18` AnyKernel3 GKI الخارجية. |
 | **`oneui` (One UI 8)** | **أبقِ `boot.img` الخاص بـ Aurora** | يعمل بناء `oneui` الخاص بـ Aurora بنظافة على One UI 8، بينما تتوقف صور AnyKernel3 GKI الخارجية عند رسوم الإقلاع على One UI 8. |
 | **إصدارات LTS غير المجمّدة / الإصدارات الرئيسية الأخرى** | **غير مدعوم** | تؤدي إصدارات LTS غير المجمّدة (مثل `6.12.117 LTS`) أو الإصدارات الرئيسية المختلفة (مثل `6.18-android17`) إلى كسر `module_layout` / قيم CRC لرموز KMI أثناء `first_stage_init`. |
