@@ -29,13 +29,13 @@ Clean, standalone **Linux 6.18.32 (Google ACK `android17-6.18-2026-09_r23` GKI, 
 | Branch | Target ROM | Packaging & Features | KMI Audit (`abi.stg`) | Status |
 | --- | --- | --- | --- | --- |
 | [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Auto Multi-zRAM (`lz4` + `zstd`) | **100% strict `android17-6.18` KMI 5** | **Verified booting & stable** on Galaxy A73 5G |
-| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`550/450/380/315 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — One UI + Official KSU LKM + GPU OC/UV |
+| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU UV/Tuning** (`550/450/380/315 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — One UI + Official KSU LKM + GPU UV/Tuning |
 | [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + AOD DT2W fix + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP / LineageOS |
-| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`550/450/380/315 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP + Official KSU LKM + GPU OC/UV |
+| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU UV/Tuning** (`550/450/380/315 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP + Official KSU LKM + GPU UV/Tuning |
 
 ## Guides & Documentation
 
-Complete step-by-step engineering guides covering the Linux 6.18.39 bring-up roadmap, GKI 2.0 architecture, how Samsung One UI 8/9 & optical fingerprint biometrics work stably on Linux 6.18, `build.sh` stages, A73 DTS inventory, One UI vs AOSP differences, manual builds, and on-device debugging:
+Complete step-by-step engineering guides covering the Linux 6.18.32 bring-up roadmap, GKI 2.0 architecture, how Samsung One UI 8/9 & optical fingerprint biometrics work stably on Linux 6.18, `build.sh` stages, A73 DTS inventory, One UI vs AOSP differences, manual builds, and on-device debugging:
 
 - **English:** [`docs/GUIDE_EN.md`](docs/GUIDE_EN.md)
 - **Português-BR:** [`docs/GUIA_PT_BR.md`](docs/GUIA_PT_BR.md)

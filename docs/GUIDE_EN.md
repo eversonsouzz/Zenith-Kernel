@@ -1,6 +1,6 @@
 # Definitive Guide: How to Bring Up, Understand & Build Linux 6.18 on Galaxy A73 5G (`a73xq` — Zenith Kernel)
 
-This document contains **every technical detail** of how **Zenith Kernel v1.0 (Linux 6.18.39)** was brought up, hardened for strict GKI KMI compatibility, and built for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — for both **One UI (One UI 8 & 9)** and **AOSP / LineageOS** (verified on **Axion Android 16** and **LineageOS 24 / Android 17**).
+This document contains **every technical detail** of how **Zenith Kernel v1.0 (Linux 6.18.32)** was brought up, hardened for strict GKI KMI compatibility, and built for the **Samsung Galaxy A73 5G (`SM-A736B` / `a73xq` / Snapdragon 778G)** — for both **One UI (One UI 8 & 9)** and **AOSP / LineageOS** (verified on **Axion Android 16** and **LineageOS 24 / Android 17**).
 
 It is written so **anyone** can learn, reproduce, modify, and debug everything **step by step and independently**.
 
@@ -13,7 +13,7 @@ The Galaxy A73 5G uses the **Qualcomm Snapdragon 778G (`SM7325` / codename `yupi
 - Qualcomm produces the industrial/IoT **QCM6490 (`yupik-iot` / `katmai`)**, which shares essentially the **same silicon** as Snapdragon 778G (`SM7325`).
 - Because QCM6490 has long-term IoT support, Qualcomm (**CodeLinaro / CLO**) officially maintained its SoC drivers all the way to **Linux 6.12**.
 - Zenith Kernel combines **3 pillars**:
-  1. **GKI Core:** Google Android Common Kernel (**ACK `android17-6.18-2026-12_r4`**, Linux `6.18.39`, KMI 6), aligned with strict `android17-6.18` KMI (`gki/aarch64/abi.stg`).
+  1. **GKI Core:** Google Android Common Kernel (**ACK `android17-6.18-2026-09_r23`**, Linux `6.18.32`, KMI 5), aligned with strict `android17-6.18` KMI (`gki/aarch64/abi.stg`).
   2. **SoC Drivers (`SM7325` / `QCM6490`):** `techpack/qcom-soc/` + Qualcomm `techpack/` trees (Adreno 642L GPU, MSM DRM Display, Spectra Camera, Bolero/Q6 Audio, Venus Video, WCN6750 Wi-Fi/BT, DataIPA/RMNET Modem, SecureMSM).
   3. **Galaxy A73 5G Board Drivers (`techpack/samsung/` + DTS):** S2MU106 + SM5451 (charger/fuelgauge/MUIC/USB-PD/LEDs), Synaptics S3908 touchscreen (with VBUS charger noise-rejection mode), all 4 A73 AMOLED panels, Goodix GW9558X optical fingerprint, Cirrus Logic CS35L41 stereo amps, NXP PN547 NFC, vibrator, ADSP sensors, and `exfat_aurora.ko`.
 
@@ -154,7 +154,7 @@ flowchart TD
 4. **Vendor cmdline (`vendor-cmdline.txt`) & Stripped Base Ramdisk:**
    - Base `vendor_boot-base.img` has **94 dead legacy 5.4.302 modules stripped** (shrinking from 8.00 MB to 1004 KB while preserving `header_version=3`, `first_stage_ramdisk/fstab.qcom`, and all 4 Synaptics S3908 touch firmwares).
    - Sets `androidboot.usbcontroller=a600000.dwc3`, `firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image`, `androidboot.aurora.flavor=oneui|aosp`, `androidboot.a73xq.k612vb=1` (required by One UI `netbpfload.rc` so Tethering APEX `netbpfload` runs instead of 5.4 `netbpfload_a52b`, preventing `netd1shot-fail`), `clk_ignore_unused pd_ignore_unused regulator_ignore_unused`.
-   - On **`aosp`**, also passes **`androidboot.verifiedbootstate=orange`** so `init` recognizes the unlocked device (overriding Samsung ABL's empty `androidboot.verifiedbootstate=`) and loads `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.39`), fixing `netd1shot-fail` on LineageOS 24 / Android 17.
+   - On **`aosp`**, also passes **`androidboot.verifiedbootstate=orange`** so `init` recognizes the unlocked device (overriding Samsung ABL's empty `androidboot.verifiedbootstate=`) and loads `/debug_ramdisk/adb_debug.prop` (`ro.bpf.kver_override=6.18.32`), fixing `netd1shot-fail` on LineageOS 24 / Android 17.
 5. **First-stage modules ramdisk (`first-stage.py` + `a73boot`) + Strict KMI Audit (`check-kmi-modules.py`):**
    - Resolves exact `depmod`/`modules.load` ordering for first-stage and second-stage modules (loading `exfat_aurora.ko` before `sdfat.ko`, and `sec_vibrator.ko` + `dc_vibrator.ko` before `adsp_factory_dlkm.ko`).
    - Runs [`scripts/aurora/check-kmi-modules.py`](../scripts/aurora/check-kmi-modules.py) across **every packaged `.ko`** against [`gki/aarch64/abi.stg`](../gki/aarch64/abi.stg) (symbols + CRCs in exact `modules.load` order) — failing the build immediately if any non-KMI symbol sneaks in.
@@ -174,7 +174,7 @@ flowchart TD
 | [`ss_dsi_panel_common.c`](../techpack/display/display-drivers/msm/samsung/ss_dsi_panel_common.c) | Resets `vdd->finger_mask` and `finger_mask_bl_level` in `ss_panel_off_post()` so HBM never gets stuck on screen off. |
 | [`a73xq-touch.dtsi`](../arch/arm64/boot/dts/samsung/a73xq/a73xq-touch.dtsi) | Drops `support_dex_mode;` so `sec_touchpad` (`INPUT_PROP_POINTER`) is not registered on AOSP, eliminating the lockscreen mouse pointer after boot (kept on `oneui` for DeX). |
 | [`a73xq-walt.conf`](../techpack/samsung/compat/configs/a73xq-walt.conf), [`aurora-tune.conf`](../techpack/samsung/compat/configs/aurora-tune.conf) | Enables an 80 ms WALT `input_boost` (`1152000` silver / `1228800` gold) and neutral `policy4`/`policy7` `walt/boost = 0` on AOSP (One UI uses Samsung's Touch Booster instead). |
-| [`package-zip.sh`](../scripts/aurora/package-zip.sh), `vendor_boot-base.img` | Packs [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) and sets `androidboot.verifiedbootstate=orange` so `/debug_ramdisk/adb_debug.prop` loads (`ro.bpf.kver_override=6.18.39`), fixing `netd1shot-fail` on LineageOS 24. |
+| [`package-zip.sh`](../scripts/aurora/package-zip.sh), `vendor_boot-base.img` | Packs [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) and sets `androidboot.verifiedbootstate=orange` so `/debug_ramdisk/adb_debug.prop` loads (`ro.bpf.kver_override=6.18.32`), fixing `netd1shot-fail` on LineageOS 24. |
 
 ### Shared improvements built into both branches (`oneui` & `aosp`)
 - **Unified Strict `android17-6.18` GKI KMI:** all vendor modules pass `check-kmi-modules.py` against `gki/aarch64/abi.stg`, allowing drop-in use of third-party `AnyKernel3` GKI images (Google GKI, WildKernels, KernelSU-Next, SUSFS) — see Section 13 for full details.
@@ -188,7 +188,7 @@ flowchart TD
 - **Standard thermal zones (`ap-therm`, `pa-therm`, `wf-therm`)** registered directly inside [`sec_thermistor.c`](../techpack/samsung/power/src/sec_thermistor/sec_thermistor.c) (zero DTS pinctrl conflict, One UI sysfs untouched).
 - **VoIP `VOIP_MAX_Q_LEN`** in [`msm-pcm-voip-v2.c`](../techpack/audio/asoc/msm-pcm-voip-v2.c) (`.buffer_bytes_max = sizeof(struct voip_buf_node) * VOIP_MAX_Q_LEN`, `.periods_min = 2`, per-call dynamic allocation).
 - **USB/MTP/ADB (`a73xq_usb_glue`):** `dwc3-msm` creates `/sys/class/udc/a600000.dwc3` dynamically on cable attach (`EXTCON_USB=true`); an empty `/sys/class/udc` while unplugged is expected behavior.
-- **KernelSU (LKM):** works cleanly out of the box because `Image` is unmodified GKI 6.18.39.
+- **KernelSU (LKM):** works cleanly out of the box because `Image` is unmodified GKI 6.18.32.
 
 ---
 
@@ -441,7 +441,7 @@ Starting in **Zenith Kernel v1.9**, both **`oneui`** and **`aosp`** have unified
 ### 3rd-Party AnyKernel3 GKI Compatibility Matrix
 | Target | Status | Notes |
 | --- | --- | --- |
-| **`aosp` (Android 16 / 17)** | **Stable** | Verified with 3rd-party `android17-6.18` GKI images (e.g., `android17-6.18 KMI 6` via AnyKernel3). |
+| **`aosp` (Android 16 / 17)** | **Stable** | Verified with 3rd-party `android17-6.18` GKI images (e.g., `android17-6.18 KMI 5` via AnyKernel3). |
 | **`oneui` (One UI 9)** | **Verified** | Works with both Zenith's `boot.img` and 3rd-party `android17-6.18` AnyKernel3 GKI images. |
 | **`oneui` (One UI 8)** | **Keep Aurora `boot.img`** | Zenith's own `oneui` build works cleanly on One UI 8, while 3rd-party AnyKernel3 GKI images hang at the boot animation on One UI 8. |
 | **Non-frozen LTS / Other Major Versions** | **Unsupported** | Non-frozen LTS builds (e.g., `6.12.117 LTS`) or different major versions (e.g., `6.18-android17`) break `module_layout` / KMI symbol CRCs during `first_stage_init`. |

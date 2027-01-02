@@ -1,6 +1,6 @@
 # 权威指南：如何在 Galaxy A73 5G（`a73xq` — Zenith Kernel）上适配、理解并构建 Linux 6.18
 
-本文档包含 **Zenith Kernel v1.0（Linux 6.18.39）** 在 **Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 上完成适配（bring-up）、严格 GKI KMI 兼容性加固以及完整构建的**全部技术细节**——同时支持 **One UI（One UI 8 与 9）** 与 **AOSP / LineageOS**（已在 **Axion Android 16** 与 **LineageOS 24 / Android 17** 上实测验证）。
+本文档包含 **Zenith Kernel v1.0（Linux 6.18.32）** 在 **Samsung Galaxy A73 5G（`SM-A736B` / `a73xq` / Snapdragon 778G）** 上完成适配（bring-up）、严格 GKI KMI 兼容性加固以及完整构建的**全部技术细节**——同时支持 **One UI（One UI 8 与 9）** 与 **AOSP / LineageOS**（已在 **Axion Android 16** 与 **LineageOS 24 / Android 17** 上实测验证）。
 
 本文档旨在让**任何人**都能**循序渐进、独立自主地**学习、复现、修改并调试整个流程中的每一个环节。
 
@@ -13,7 +13,7 @@ Galaxy A73 5G 搭载 **Qualcomm Snapdragon 778G（`SM7325` / 代号 `yupik`）**
 - Qualcomm 推出了面向工业/物联网领域的 **QCM6490（`yupik-iot` / `katmai`）**，其底层芯片与 Snapdragon 778G（`SM7325`）基本**完全相同**。
 - 由于 QCM6490 拥有长期 IoT 支持周期，Qualcomm（**CodeLinaro / CLO**）官方将其 SoC 驱动一路维护到了 **Linux 6.12**。
 - Zenith Kernel 结合了**三大支柱**：
-  1. **GKI 核心：** Google Android Common Kernel（**ACK `android17-6.18-2026-12_r4`**，Linux `6.12.81`），严格对齐 `android17-6.18` KMI（`gki/aarch64/abi.stg`）。
+  1. **GKI 核心：** Google Android Common Kernel（**ACK `android17-6.18-2026-09_r23`**，Linux `6.12.81`），严格对齐 `android17-6.18` KMI（`gki/aarch64/abi.stg`）。
   2. **SoC 驱动（`SM7325` / `QCM6490`）：** `techpack/qcom-soc/` + Qualcomm `techpack/` 代码树（Adreno 642L GPU、MSM DRM 显示、Spectra 相机、Bolero/Q6 音频、Venus 视频、WCN6750 Wi-Fi/蓝牙、DataIPA/RMNET 调制解调器、SecureMSM）。
   3. **Galaxy A73 5G 板级驱动（`techpack/samsung/` + DTS）：** S2MU106 + SM5451（充电/电量计/MUIC/USB-PD/LED）、Synaptics S3908 触控屏（支持 VBUS 充电抗干扰模式）、全部 4 款 A73 AMOLED 面板、Goodix GW9558X 光学屏下指纹、Cirrus Logic CS35L41 立体声功放、NXP PN547 NFC、线性/直流振动马达、ADSP 传感器以及 `exfat_aurora.ko`。
 
@@ -154,7 +154,7 @@ flowchart TD
 4. **Vendor 命令行（`vendor-cmdline.txt`）与精简基础 Ramdisk：**
    - 基础 `vendor_boot-base.img` 已**剔除 94 个废弃的 5.4.302 旧模块**（体积从 8.00 MB 缩减至 1004 KB，同时完整保留 `header_version=3`、`first_stage_ramdisk/fstab.qcom` 以及全部 4 套 Synaptics S3908 触控固件）。
    - 设置 `androidboot.usbcontroller=a600000.dwc3`、`firmware_class.path=/vendor/firmware_mnt/image,/vendor/firmware,/vendor/firmware/cirrus,/vendor/firmware-modem/image`、`androidboot.aurora.flavor=oneui|aosp`、`androidboot.a73xq.k612vb=1`（One UI `netbpfload.rc` 必需项，用于启用 Tethering APEX 的 `netbpfload` 而非 5.4 时代的 `netbpfload_a52b`，防止 `netd1shot-fail`）、`clk_ignore_unused pd_ignore_unused regulator_ignore_unused`。
-   - 在 **`aosp`** 分支上还会额外传递 **`androidboot.verifiedbootstate=orange`**，让 `init` 正确识别已解锁设备（覆盖 Samsung ABL 传出的空 `androidboot.verifiedbootstate=`），从而加载 `/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.39`），修复 LineageOS 24 / Android 17 上的 `netd1shot-fail`。
+   - 在 **`aosp`** 分支上还会额外传递 **`androidboot.verifiedbootstate=orange`**，让 `init` 正确识别已解锁设备（覆盖 Samsung ABL 传出的空 `androidboot.verifiedbootstate=`），从而加载 `/debug_ramdisk/adb_debug.prop`（`ro.bpf.kver_override=6.18.32`），修复 LineageOS 24 / Android 17 上的 `netd1shot-fail`。
 5. **第一阶段模块 Ramdisk（`first-stage.py` + `a73boot`）+ 严格 KMI 审计（`check-kmi-modules.py`）：**
    - 解析第一阶段与第二阶段模块精确的 `depmod`/`modules.load` 加载顺序（确保 `exfat_aurora.ko` 先于 `sdfat.ko` 加载，且 `sec_vibrator.ko` + `dc_vibrator.ko` 先于 `adsp_factory_dlkm.ko` 加载）。
    - 调用 [`scripts/aurora/check-kmi-modules.py`](../scripts/aurora/check-kmi-modules.py) 按精确的 `modules.load` 顺序，对照 [`gki/aarch64/abi.stg`](../gki/aarch64/abi.stg) 审计**每一个打包的 `.ko`**（符号名 + CRC）——只要混入任何一个非 KMI 符号即刻中止构建。
@@ -174,7 +174,7 @@ flowchart TD
 | [`ss_dsi_panel_common.c`](../techpack/display/display-drivers/msm/samsung/ss_dsi_panel_common.c) | 在 `ss_panel_off_post()` 中重置 `vdd->finger_mask` 与 `finger_mask_bl_level`，防止熄屏时 HBM 卡死。 |
 | [`a73xq-touch.dtsi`](../arch/arm64/boot/dts/samsung/a73xq/a73xq-touch.dtsi) | 移除 `support_dex_mode;`，避免在 AOSP 上注册 `sec_touchpad`（`INPUT_PROP_POINTER`），消除开机后锁屏出现鼠标指针的问题（`oneui` 上为 DeX 保留）。 |
 | [`a73xq-walt.conf`](../techpack/samsung/compat/configs/a73xq-walt.conf)、[`aurora-tune.conf`](../techpack/samsung/compat/configs/aurora-tune.conf) | 在 AOSP 上启用 80 ms WALT `input_boost`（小核 `1152000` / 大核 `1228800`）并将 `policy4`/`policy7` 的 `walt/boost` 设为中性的 `0`（One UI 使用 Samsung 自带的 Touch Booster）。 |
-| [`package-zip.sh`](../scripts/aurora/package-zip.sh)、`vendor_boot-base.img` | 打包 [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) 并设置 `androidboot.verifiedbootstate=orange`，使 `/debug_ramdisk/adb_debug.prop` 生效（`ro.bpf.kver_override=6.18.39`），修复 LineageOS 24 上的 `netd1shot-fail`。 |
+| [`package-zip.sh`](../scripts/aurora/package-zip.sh)、`vendor_boot-base.img` | 打包 [`aosp-fstab.qcom`](../scripts/aurora/aosp-fstab.qcom) 并设置 `androidboot.verifiedbootstate=orange`，使 `/debug_ramdisk/adb_debug.prop` 生效（`ro.bpf.kver_override=6.18.32`），修复 LineageOS 24 上的 `netd1shot-fail`。 |
 
 ### 双分支（`oneui` 与 `aosp`）共享的内置改进
 - **统一的严格 `android17-6.18` GKI KMI：** 所有厂商模块均通过针对 `gki/aarch64/abi.stg` 的 `check-kmi-modules.py` 审计，可直接替换刷入第三方 `AnyKernel3` GKI 镜像（Google GKI、WildKernels、KernelSU-Next、SUSFS）——详见第 13 节。
@@ -188,7 +188,7 @@ flowchart TD
 - **标准热区（`ap-therm`、`pa-therm`、`wf-therm`）** 直接注册于 [`sec_thermistor.c`](../techpack/samsung/power/src/sec_thermistor/sec_thermistor.c) 内部（零 DTS pinctrl 冲突，且不改动 One UI 原有 sysfs）。
 - **[`msm-pcm-voip-v2.c`](../techpack/audio/asoc/msm-pcm-voip-v2.c) 中的 VoIP `VOIP_MAX_Q_LEN`**（`.buffer_bytes_max = sizeof(struct voip_buf_node) * VOIP_MAX_Q_LEN`、`.periods_min = 2`，按通话动态分配）。
 - **USB/MTP/ADB（`a73xq_usb_glue`）：** `dwc3-msm` 在插入数据线时（`EXTCON_USB=true`）动态创建 `/sys/class/udc/a600000.dwc3`；未插线时 `/sys/class/udc` 为空属于预期行为。
-- **KernelSU（LKM）：** 由于 `Image` 是未修改的 GKI 6.18.39，可干净开箱即用。
+- **KernelSU（LKM）：** 由于 `Image` 是未修改的 GKI 6.18.32，可干净开箱即用。
 
 ---
 
@@ -441,7 +441,7 @@ llvm-addr2line -e techpack/samsung/power/src/sec_thermistor/sec_thermistor.ko -f
 ### 第三方 AnyKernel3 GKI 兼容性矩阵
 | 目标环境 | 状态 | 说明 |
 | --- | --- | --- |
-| **`aosp`（Android 16 / 17）** | **稳定** | 已验证兼容第三方 `android17-6.18` GKI 镜像（例如通过 AnyKernel3 刷入 `android17-6.18 KMI 6`）。 |
+| **`aosp`（Android 16 / 17）** | **稳定** | 已验证兼容第三方 `android17-6.18` GKI 镜像（例如通过 AnyKernel3 刷入 `android17-6.18 KMI 5`）。 |
 | **`oneui`（One UI 9）** | **已验证** | 同时支持 Aurora 自带 `boot.img` 与第三方 `android17-6.18` AnyKernel3 GKI 镜像。 |
 | **`oneui`（One UI 8）** | **请保留 Aurora `boot.img`** | Aurora 自身的 `oneui` 构建在 One UI 8 上运行良好，而第三方 AnyKernel3 GKI 镜像在 One UI 8 上会卡在开机动画。 |
 | **非冻结 LTS / 其他大版本** | **不支持** | 非冻结 LTS 构建（如 `6.12.117 LTS`）或不同主版本（如 `6.18-android17`）会在 `first_stage_init` 期间破坏 `module_layout` / KMI 符号 CRC。 |
