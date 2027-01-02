@@ -22,16 +22,16 @@ Clean, standalone **Linux 6.18.32 (Google ACK `android17-6.18-2026-09_r23` GKI, 
 > - **Auto Multi-zRAM + Writeback in Kernel Space:** ships Zenith's patched `zram.ko` ([`mk-zram-aurora.py`](techpack/samsung/oneui/zram/mk-zram-aurora.py), `CONFIG_ZRAM_MULTI_COMP=y` + `CONFIG_ZRAM_WRITEBACK=y` + `CONFIG_ZRAM_ANDROID_IOCTL=y`) which automatically registers **`zstd` as `recomp_algorithm` (`priority=1`)** alongside primary **`lz4`** and runs background huge + 9-minute idle page recompression natively — zero root or userspace modules required.
 > - **Out-of-Tree KMI-Clean Filesystems & SoC Helpers:** ships **`exfat_aurora.ko`** (high-speed exFAT directory readahead + `blk_start_plug` with 6.18 VFS KMI shim), **`ntfs3.ko`**, **`sdfat.ko`** (6.18 `fs_context` alias), and KMI-clean **`msm_memshare.ko`**.
 > - **Bootargs Mirroring (`a73xq_dsp_boot.ko`):** mirrors `/chosen/bootargs` `androidboot.*` parameters into `/firmware/android` during `first_stage_init` so Samsung's ~3.2 KiB ABL cmdline is preserved even on third-party GKI images with `COMMAND_LINE_SIZE=2048`.
-> - **Stock-Style Kernel Version String:** reports `6.18.32-android17-5-Zenith-v1.0-g<hash>-4k` (`#<build> SMP PREEMPT ...`) in *Settings → About phone → Software information*.
+> - **Stock-Style Kernel Version String:** reports `6.18.32-android17-5-Zenith-v1.1-g<hash>-4k` (`#<build> SMP PREEMPT ...`) in *Settings → About phone → Software information*.
 
 ## Branches
 
 | Branch | Target ROM | Packaging & Features | KMI Audit (`abi.stg`) | Status |
 | --- | --- | --- | --- | --- |
 | [**`oneui`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui) *(default)* | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Direct TWRP zip (`boot.img`, `vendor_boot.img`, `dtbo.img`) + One UI compat + Auto Multi-zRAM (`lz4` + `zstd`) | **100% strict `android17-6.18` KMI 5** | **Verified booting & stable** on Galaxy A73 5G |
-| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — One UI + Official KSU LKM + GPU OC/UV |
+| [**`oneui-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu) | Samsung One UI (One UI 8 / 9, UN1CA, stock-based) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`550/450/380/315 MHz`, max DDR bus, SSRM compat) + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — One UI + Official KSU LKM + GPU OC/UV |
 | [**`aosp`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Direct TWRP zip + AOSP `fstab.qcom` + LineageOS UDFPS/FOD + AOD DT2W fix + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP / LineageOS |
-| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`560/500/380/315/220 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP + Official KSU LKM + GPU OC/UV |
+| [**`aosp-ksu`**](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) | AOSP / LineageOS (`sm7325`, Android 16 / 17) | Pre-patched official prebuilt **KernelSU `v3.3.2` LKM** (`android17-6.18` KMI 5) + **Adreno 642L GPU OC/UV** (`550/450/380/315 MHz`, max DDR) + UDFPS/FOD + Auto Multi-zRAM | **100% strict `android17-6.18` KMI 5** | **Active** — AOSP + Official KSU LKM + GPU OC/UV |
 
 ## Guides & Documentation
 
@@ -57,7 +57,7 @@ Complete step-by-step engineering guides covering the Linux 6.18.39 bring-up roa
 | **Power & Thermal** | S2MU106 (MFD, charger, fuelgauge, MUIC, USB-PD, LEDs), SM5451, `sec-battery`, `sec_thermistor` | Exposes Samsung sysfs/hwmon plus standard `ap-therm`, `pa-therm`, and `wf-therm` thermal zones |
 | **Audio** | Bolero + Q6/ADSP + Cirrus Logic CS35L41 stereo amps + `sec_audio_sysfs` | VoIP PCM queue bounds `2..10` + KMI-clean standard PCM channel maps |
 | **Camera** | Spectra (ported to 6.18) + A73 108MP / OIS / 6-sensor config + `s2mpb03` + `i2c-gpio` | Full A73 `a73xq_camera_conf.h` camera stack |
-| **Video & Graphics** | Adreno 642L KGSL + Venus/iris2 V4L2 (`msm-vidc`) | Split `.mdt` Venus firmware loader; `560 MHz` OC/UV + enlarged mempools + SSRM compat on `oneui-ksu` |
+| **Video & Graphics** | Adreno 642L KGSL + Venus/iris2 V4L2 (`msm-vidc`) | Split `.mdt` Venus firmware loader; `550/450/380/315 MHz` UV/tuning + enlarged mempools + SSRM compat on `oneui-ksu` |
 | **Connectivity & Storage** | WCN6750 (`qcacld-3.0`, `icnss2`, BT), DataIPA/RMNET, `dev_ril_bridge`, NXP PN547 NFC, `sdhci-msm` | Full Dual-SIM RIL/5G, Wi-Fi 6 (unlocked 5 GHz + Hotspot concurrency), Bluetooth, NFC, UFS inline crypto (`ICE_RAW=1`), and fast exFAT/NTFS |
 | **Memory** | Auto Multi-zRAM (`lz4` primary + `zstd` secondary + `writeback`) | Automatic kernel-space `zstd` setup & 9-min huge/idle background recompression |
 
@@ -84,7 +84,7 @@ Zenith Kernel follows the Android 17 GKI 6.18 layout (base `gki_defconfig` + ven
 │   ├── qcom-soc/                # SM7325 SoC drivers ported to Linux 6.18
 │   ├── display/                 # MSM DRM + Samsung 4 A73 AMOLED panels + lcd + notifier
 │   ├── mm-drivers/              # hw_fence, sync_fence, msm_ext_display
-│   ├── graphics/                # Adreno 642L KGSL (560 MHz OC/UV + SSRM compat on oneui-ksu)
+│   ├── graphics/                # Adreno 642L KGSL (550/450/380/315 MHz UV/tuning + SSRM compat on oneui-ksu)
 │   ├── video/                   # Venus/iris2 V4L2 (msm-vidc)
 │   ├── camera/                  # Spectra + A73 108MP/OIS/6-sensor config (ported to 6.18)
 │   ├── audio/                   # Bolero + Q6/ADSP + Cirrus Logic CS35L41 stereo amps
@@ -116,7 +116,7 @@ FLAVOR=aosp ./build.sh all
 
 ## CI & Artifacts
 
-Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui), [`aosp`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp), [`oneui-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu), or [`aosp-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) (or manual `workflow_dispatch`) runs [`.github/workflows/build.yml`](.github/workflows/build.yml) with per-stage git-tree caching (`gki`, `base`, and 14 module stages) and uploads the flashable TWRP zip (`Zenith-Kernel-v1.0-*.zip`) to **GitHub Actions Artifacts**, **Gofile** (direct link in the job summary), and **GitHub Releases** (when `publish_release` is enabled).
+Every push to [`oneui`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui), [`aosp`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp), [`oneui-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/oneui-ksu), or [`aosp-ksu`](https://github.com/eversonsouzz/Zenith-Kernel/tree/aosp-ksu) (or manual `workflow_dispatch`) runs [`.github/workflows/build.yml`](.github/workflows/build.yml) with per-stage git-tree caching (`gki`, `base`, and 14 module stages) and uploads the flashable TWRP zip (`Zenith-Kernel-v1.1-*.zip`) to **GitHub Actions Artifacts**, **Gofile** (direct link in the job summary), and **GitHub Releases** (when `publish_release` is enabled).
 
 ## Credits
 

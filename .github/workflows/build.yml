@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       build_name:
-        description: "Release tag suffix (e.g. zenith-v1.0)"
+        description: "Release tag suffix (e.g. zenith-v1.1)"
         required: false
-        default: "zenith-v1.0"
+        default: "zenith-v1.1"
         type: string
       force_rebuild:
         description: "Ignore cached GKI/SDK and module caches and rebuild from scratch"
@@ -56,12 +56,12 @@ jobs:
           BNAME="${{ inputs.build_name }}"
           if [ "${GITHUB_REF_NAME}" = "oneui-ksu" ] || [ "${GITHUB_REF_NAME}" = "aosp-ksu" ]; then
             case "$BNAME" in
-              "") BNAME="zenith-v1.0-ksu" ;;
+              "") BNAME="zenith-v1.1-ksu" ;;
               *-ksu) ;;
               *) BNAME="${BNAME}-ksu" ;;
             esac
           fi
-          echo "BUILD_NAME=${BNAME:-zenith-v1.0}" >> "$GITHUB_ENV"
+          echo "BUILD_NAME=${BNAME:-zenith-v1.1}" >> "$GITHUB_ENV"
 
           hash_trees() {
             git rev-parse "$@" | sha256sum | cut -c1-16
@@ -603,10 +603,23 @@ jobs:
             "The **Linux 6.18 (\`android17-6.18\`)** evolution of Aurora Kernel. Flash directly in **TWRP** (\`boot.img\`, \`vendor_boot.img\`, \`dtbo.img\`)." \
             "" \
             "### Available Builds" \
-            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM")
+            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, aligned \`550/450/380/315 MHz\` GPU table, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, aligned \`550/450/380/315 MHz\` GPU table, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU UV/Tuning** (\`550 / 450 / 380 / 315 MHz\`, 380 MHz wake floor, max DDR bus, SSRM compat) + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU UV/Tuning** (\`550 / 450 / 380 / 315 MHz\`, 380 MHz wake floor, max DDR bus) + Auto Multi-zRAM" \
+            "" \
+            "### What's New in ${TAG}" \
+            "- **Adreno 642L GPU table aligned to \`550 / 450 / 380 / 315 MHz\`:** sets a 380 MHz wake floor and drops the unstable 220 MHz floor on KSU variants." \
+            "- **QSEECOM & secure display DMA-heaps fix:** marks \`qseecom\` and \`secure_display\` heaps uncached and performs bidirectional cache sync on \`mem_buf\` lend." \
+            "- **\`qcedev\` & \`si_core\` fixes:** drops \`DMA_ATTR_DELAYED_UNMAP\` in \`qcedev\`, reverts \`si_core\` uncached flag, and quiets noisy release logs." \
+            "- **Audio DPCM binding (6.18):** binds \`LSM1..8_UL_HL\` to \`VA_CDC_DMA_TX_0\`." \
+            "- **Safer TWRP flashing (no orphaned AVB footers):** wipes partition tail before flashing \`boot\`, \`dtbo\`, and \`vendor_boot\`." \
+            "- **AOSP LPM / DT2W fix:** hooks \`sec_panel_notifier_v2\` in \`synaptics_ts\` for LPM/DT2W on AOSP." \
+            "" \
+            "### Optional Fix — LineageOS 24 (Android 17)" \
+            "- **\`Remove-BPF-Kver-Override-TWRP.zip\`** — **Flash ONLY if the ROM does not boot** (fixes \`netd1shot-fail\` bootloop on LineageOS 24 / ROMs built for Linux 5.4 that set \`ro.bpf.kver_override=5.10.239\` in \`/product/etc/build.prop\`)." \
+            "  - **TWRP flash order (only if needed):** flash \`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\` (or \`-ksu-aosp-\`) → flash \`Remove-BPF-Kver-Override-TWRP.zip\` → reboot." \
+            "  - Survives Format Data (only needs to be re-flashed after a ROM update/reflash). Requires \`/product\` to be \`ext4\` RW.")
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
