@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0)"
+        description: "Release tag (e.g. v1.1)"
         required: false
-        default: "v1.0"
+        default: "v1.1"
         type: string
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Download latest artifacts from all 4 branches and publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag || 'v1.0' }}
+          TAG: ${{ inputs.tag || 'v1.1' }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -56,10 +56,18 @@ jobs:
             "The **Linux 6.18 (\`android17-6.18\`)** evolution of Aurora Kernel. Flash directly in **TWRP** (\`boot.img\`, \`vendor_boot.img\`, \`dtbo.img\`)." \
             "" \
             "### Available Builds" \
-            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, stock GPU clocks, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
-            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU OC/UV** + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-oneui-a73xq-twrp.zip\`** — Samsung One UI (UN1CA / stock-based) — strict \`android17-6.18\` GKI KMI 5, aligned \`550/450/380/315 MHz\` GPU table, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS (\`sm7325\`) — strict \`android17-6.18\` GKI KMI 5, aligned \`550/450/380/315 MHz\` GPU table, Auto Multi-zRAM (\`lz4\` + \`zstd\`)" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-oneui-a73xq-twrp.zip\`** — Samsung One UI + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU UV/Tuning** (\`550 / 450 / 380 / 315 MHz\`, 380 MHz wake floor, max DDR bus, SSRM compat) + Auto Multi-zRAM" \
+            "- **\`Zenith-Kernel-${TAG}-ksu-aosp-a73xq-twrp.zip\`** — AOSP / LineageOS + **Official KernelSU LKM (prebuilt)** + **Adreno 642L GPU UV/Tuning** (\`550 / 450 / 380 / 315 MHz\`, 380 MHz wake floor, max DDR bus) + Auto Multi-zRAM" \
+            "" \
+            "### What's New in ${TAG}" \
+            "- **Adreno 642L GPU table aligned to \`550 / 450 / 380 / 315 MHz\`:** sets a 380 MHz wake floor and drops the unstable 220 MHz floor on KSU variants." \
+            "- **QSEECOM & secure display DMA-heaps fix:** marks \`qseecom\` and \`secure_display\` heaps uncached and performs bidirectional cache sync on \`mem_buf\` lend." \
+            "- **\`qcedev\` & \`si_core\` fixes:** drops \`DMA_ATTR_DELAYED_UNMAP\` in \`qcedev\`, reverts \`si_core\` uncached flag, and quiets noisy release logs." \
+            "- **Audio DPCM binding (6.18):** binds \`LSM1..8_UL_HL\` to \`VA_CDC_DMA_TX_0\`." \
+            "- **Safer TWRP flashing (no orphaned AVB footers):** wipes partition tail before flashing \`boot\`, \`dtbo\`, and \`vendor_boot\`." \
+            "- **AOSP LPM / DT2W fix:** hooks \`sec_panel_notifier_v2\` in \`synaptics_ts\` for LPM/DT2W on AOSP." \
             "" \
             "### Optional Fix — LineageOS 24 (Android 17)" \
             "- **\`Remove-BPF-Kver-Override-TWRP.zip\`** — **Flash ONLY if the ROM does not boot** (fixes \`netd1shot-fail\` bootloop on LineageOS 24 / ROMs built for Linux 5.4 that set \`ro.bpf.kver_override=5.10.239\` in \`/product/etc/build.prop\`)." \
