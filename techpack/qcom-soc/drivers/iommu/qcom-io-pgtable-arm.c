@@ -1265,6 +1265,11 @@ size_t qcom_arm_lpae_unmap_pages(struct io_pgtable_ops *ops, unsigned long iova,
 	qcom_io_pgtable_tlb_add_inv(data->iommu_tlb_ops, data->iop.cookie);
 	spin_unlock_irqrestore(&data->lock, flags);
 
+	if (unmapped && gather && !iommu_iotlb_gather_queued(gather)) {
+		gather->pgsize = gather->pgsize ? min(gather->pgsize, pgsize) : pgsize;
+		iommu_iotlb_gather_add_range(gather, iova, unmapped);
+	}
+
 	return unmapped;
 }
 EXPORT_SYMBOL(qcom_arm_lpae_unmap_pages);
